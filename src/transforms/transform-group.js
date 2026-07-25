@@ -2,11 +2,17 @@ import Transform from './transform';
 
 /**
  * The transform group can hold multiple transform of type TranslateTransform, RotateTransform,
- * ScaleTransform, or even another TransformGroup. When the apply function is called, it will apply all
- * added transform in the exact order in which they have been added to the transform group. The unapply
- * function will unapply all transform in the reverse order in which they have been added to the
- * transform group.
- * 
+ * ScaleTransform, SkewTransform, or even another TransformGroup. When the apply function is called, it
+ * will apply all added transform in the exact order in which they have been added to the transform
+ * group. The unapply function will unapply all transform in the reverse order in which they have been
+ * added to the transform group.
+ *
+ * Note that a group's OWN centerPoint and matrix, inherited from Transform, are unused: apply() and
+ * unapply() are overridden here and never call super, so they delegate to the children only. Setting a
+ * pivot on a group therefore has no effect — set it on the individual transforms instead. (Changing
+ * this would silently alter the composition of every existing group, so it is documented rather than
+ * "fixed".)
+ *
  * @class TransformGroup
  * @extends {Transform}
  */
