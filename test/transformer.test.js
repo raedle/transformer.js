@@ -375,6 +375,17 @@ test('binding failures reject and remove partial element state', async () => {
     assert.equal(element.transformer, undefined);
 });
 
+test('debug initialization failures never publish a partial transformer', async () => {
+    const { api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+    element.querySelector = () => {
+        throw new Error('debug setup failed');
+    };
+
+    await assert.rejects(api.bind(element, undefined, true), /debug setup failed/);
+    assert.equal(element.transformer, undefined);
+});
+
 test('detached elements reject through the bind promise', async () => {
     const { api } = createBrowserEnvironment();
     const element = createElement();

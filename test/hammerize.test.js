@@ -175,6 +175,78 @@ test('hammerize rejects invalid absolute scale bounds', async () => {
     assert.equal(element.transformer, undefined);
 });
 
+test('missing Hammer rejects before creating a transformer', async () => {
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+
+    await assert.rejects(api.hammerize(element), /requires Hammer/);
+    assert.equal(element.transformer, undefined);
+    assert.equal(animationFrames.length, 0);
+});
+
+test('Hammer setup failures roll back manager and transformer state', async () => {
+    const Hammer = createHammer();
+    Hammer.Pan = class Pan {
+        constructor() {
+            throw new Error('pan setup failed');
+        }
+    };
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+    const binding = api.hammerize(element);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    animationFrames.shift()();
+
+    await assert.rejects(binding, /pan setup failed/);
+    assert.equal(Hammer.Manager.instances[0].destroyed, true);
+    assert.equal(element.transformer, undefined);
+    assert.equal(element.renderTransform, undefined);
+});
+
+test('internal update errors are handled without unhandled rejections', async () => {
+    const Hammer = createHammer();
+    const errors = [];
+    let failUpdate = false;
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+    const transformer = await finishHammerize(api.hammerize(element, {
+        callback() {
+            if (failUpdate) {
+                throw new Error('gesture update failed');
+            }
+            return true;
+        },
+        onError(error) {
+            errors.push(error);
+        }
+    }), animationFrames);
+    const manager = transformer._hammerIntegration.hammerManager;
+    failUpdate = true;
+
+    manager.emit('panmove', { target: element, deltaX: 1, deltaY: 1 });
+    animationFrames.shift()();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    assert.equal(errors.length, 1);
+    assert.match(errors[0].message, /gesture update failed/);
+    transformer.destroy();
+});
+
+test('destroying during a gesture update cancels without an unhandled rejection', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+    const transformer = await finishHammerize(api.hammerize(element), animationFrames);
+    const manager = transformer._hammerIntegration.hammerManager;
+
+    manager.emit('panmove', { target: element, deltaX: 1, deltaY: 1 });
+    transformer.destroy();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    assert.equal(animationFrames.length, 0);
+    assert.equal(element.transformer, undefined);
+});
+
 test('gesture handlers ignore events owned by nested transformers', async () => {
     const Hammer = createHammer();
     const { animationFrames, api } = createBrowserEnvironment({ Hammer });

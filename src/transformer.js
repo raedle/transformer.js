@@ -58,8 +58,6 @@ export default class Transformer {
             throw new Error(`Transformer supports 2D transforms only`);
         }
 
-        this.element.transformer = this;
-
         this._matrixTransform = MatrixTransform.from(matrix);
 
         const transformGroup = new TransformGroup();
@@ -84,6 +82,8 @@ export default class Transformer {
                 this._debugElement = visualTransformOrigin;
             }
         }
+
+        this.element.transformer = this;
     }
 
     /**

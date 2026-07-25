@@ -12,6 +12,7 @@ const hammerize = (obj, options = {}) => {
         rotate: true,
         pinch: true,
         callback: undefined,
+        onError: undefined,
         enabled: true,
         debug: false,
         minScale: 0.01,
@@ -23,20 +24,26 @@ const hammerize = (obj, options = {}) => {
         return Promise.reject(new Error(`invalid minScale/maxScale options`));
     }
 
+    const HammerApi = options.Hammer || (
+        typeof window !== 'undefined' ? window.Hammer : null
+    );
+    const requiredHammerTypes = ['Manager', 'Pan', 'Rotate', 'Pinch'];
+    if (!HammerApi || requiredHammerTypes.some(type => typeof HammerApi[type] !== 'function')) {
+        return Promise.reject(new Error(`hammerize requires Hammer.js`));
+    }
+
+    const transformerBeforeBind = obj.transformer;
+    let createdTransformer = null;
+    let hammerManager = null;
+    let renderTransform = null;
+
     return bind(obj, options.callback, options.debug).then(transformer => {
+        createdTransformer = transformer;
         if (transformer._hammerIntegration) {
             return transformer;
         }
 
-        const HammerApi = options.Hammer || (
-            typeof window !== 'undefined' ? window.Hammer : null
-        );
-
-        if (!HammerApi || !HammerApi.Manager) {
-            throw new Error(`hammerize requires Hammer.js`);
-        }
-
-        const hammerManager = new HammerApi.Manager(obj);
+        hammerManager = new HammerApi.Manager(obj);
         const panRecognizer = new HammerApi.Pan({ threshold: 0, pointers: 0 });
         const rotateRecognizer = new HammerApi.Rotate({ threshold: 0 });
         const pinchRecognizer = new HammerApi.Pinch({ threshold: 0 });
@@ -45,7 +52,7 @@ const hammerize = (obj, options = {}) => {
         hammerManager.add(rotateRecognizer).recognizeWith(panRecognizer);
         hammerManager.add(pinchRecognizer).recognizeWith([panRecognizer, rotateRecognizer]);
 
-        const renderTransform = new TransformGroup();
+        renderTransform = new TransformGroup();
         const scaleTransform = new ScaleTransform();
         const rotateTransform = new RotateTransform();
         const translateTransform = new TranslateTransform();
@@ -103,6 +110,17 @@ const hammerize = (obj, options = {}) => {
             Math.max(options.minScale / baseScale, value)
         );
 
+        const requestUpdate = () => {
+            transformer.reapplyTransforms().catch(error => {
+                if (transformer._destroyed) {
+                    return;
+                }
+                if (typeof options.onError === 'function') {
+                    options.onError.call(transformer, error);
+                }
+            });
+        };
+
         const previousPoint = { x: 0, y: 0 };
         let previousScale = 1;
         let angleOffset = 0;
@@ -138,7 +156,7 @@ const hammerize = (obj, options = {}) => {
             const newY = (translateTransform.y - previousPoint.y) + deltaPoint.y;
 
             translateTransform.set(newX, newY);
-            transformer.reapplyTransforms();
+            requestUpdate();
             previousPoint.x = deltaPoint.x;
             previousPoint.y = deltaPoint.y;
         });
@@ -163,7 +181,7 @@ const hammerize = (obj, options = {}) => {
             previousAngle = rotation;
 
             rotateTransform.set(deltaAngle);
-            transformer.reapplyTransforms();
+            requestUpdate();
         });
 
         hammerManager.on("pinchstart pinchmove", event => {
@@ -192,7 +210,7 @@ const hammerize = (obj, options = {}) => {
             previousScale = event.scale;
 
             scaleTransform.set(scaleX, scaleY);
-            transformer.reapplyTransforms();
+            requestUpdate();
         });
 
         let wheelEndTimer = null;
@@ -240,7 +258,7 @@ const hammerize = (obj, options = {}) => {
                 scaleTransform.centerPoint.y = centerPoint.y;
             }
 
-            transformer.reapplyTransforms();
+            requestUpdate();
             clearTimeout(wheelEndTimer);
             wheelEndTimer = setTimeout(() => {
                 transformer.complete();
@@ -275,6 +293,20 @@ const hammerize = (obj, options = {}) => {
         };
 
         return transformer;
+    }).catch(error => {
+        if (hammerManager) {
+            hammerManager.destroy();
+        }
+        if (obj.renderTransform === renderTransform) {
+            delete obj.renderTransform;
+            delete obj.scaleTransform;
+            delete obj.rotateTransform;
+            delete obj.translateTransform;
+        }
+        if (!transformerBeforeBind && obj.transformer === createdTransformer) {
+            createdTransformer.destroy();
+        }
+        throw error;
     });
 };
 
