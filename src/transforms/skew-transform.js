@@ -1,5 +1,5 @@
 import Transform from './transform';
-import { decompose } from '../utils/matrix';
+import { decompose, shear } from '../utils/matrix';
 
 /**
  * The skew (shear) transform.
@@ -30,8 +30,7 @@ export default class SkewTransform extends Transform {
     set(x) {
         this.x = x;
 
-        // [[1, x], [0, 1]] in CSS component order (a, b, c, d, e, f).
-        this.matrix = new DOMMatrix([1, 0, x, 1, 0, 0]);
+        this.matrix = shear(x);
     }
 
     get inverse() {

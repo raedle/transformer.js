@@ -1,5 +1,5 @@
 import Transform from './transform';
-import { rotationOf } from '../utils/matrix';
+import { rotationOf, rotation } from '../utils/matrix';
 
 /**
  * The rotate transform.
@@ -24,8 +24,7 @@ export default class RotateTransform extends Transform {
     set(angle) {
         this.angle = angle;
 
-        // DOMMatrix.rotateSelf takes degrees, matching this class's units.
-        this.matrix = new DOMMatrix().rotateSelf(angle);
+        this.matrix = rotation(angle);
     }
 
     get inverse() {

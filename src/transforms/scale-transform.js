@@ -1,5 +1,5 @@
 import Transform from './transform';
-import { decompose } from '../utils/matrix';
+import { decompose, scaling } from '../utils/matrix';
 
 /**
  * The scale transform.
@@ -26,7 +26,7 @@ export default class ScaleTransform extends Transform {
         this.x = x;
         this.y = y;
 
-        this.matrix = new DOMMatrix().scaleSelf(x, y);
+        this.matrix = scaling(x, y);
     }
 
     get inverse() {

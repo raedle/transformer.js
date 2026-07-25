@@ -1,4 +1,5 @@
 import Transform from './transform';
+import { translation } from '../utils/matrix';
 
 /**
  * The translate transform.
@@ -25,7 +26,7 @@ export default class TranslateTransform extends Transform {
         this.x = x;
         this.y = y;
 
-        this.matrix = new DOMMatrix().translateSelf(x, y);
+        this.matrix = translation(x, y);
     }
 
     get inverse() {

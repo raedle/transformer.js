@@ -1,4 +1,4 @@
-import { fromElement, toCss, rotationOf } from './utils/matrix';
+import { fromElement, toCss, rotationOf, translation } from './utils/matrix';
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
@@ -413,7 +413,7 @@ export default class Transformer {
         const { transformers, ancestor } = this.walkHierarchy();
         const { left, top } = ancestor.getBoundingClientRect();
 
-        const m = new DOMMatrix().translateSelf(point.x - left, point.y - top);
+        const m = translation(point.x - left, point.y - top);
 
         this.toLocalSpace(m, null, transformers);
 
@@ -437,7 +437,7 @@ export default class Transformer {
         // One DOM walk for both the hierarchy and the offset ancestor.
         const { transformers, ancestor } = this.walkHierarchy();
 
-        const m = new DOMMatrix().translateSelf(point.x, point.y);
+        const m = translation(point.x, point.y);
 
         this.toGlobalSpace(m, null, transformers);
 

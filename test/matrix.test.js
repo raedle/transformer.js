@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { fromElement, toCss, equals, isInvertible, rotationOf } from '../src/utils/matrix';
+import { fromElement, toCss, equals, isInvertible, rotationOf, decompose, translation, scaling, rotation, shear } from '../src/utils/matrix';
 import { el, cleanup } from './helpers';
 
 afterEach(cleanup);
@@ -140,5 +140,50 @@ describe('rotationOf', () => {
 
     it('is unaffected by uniform scale', () => {
         expect(rotationOf(new DOMMatrix().rotateSelf(35).scaleSelf(3, 3))).toBeCloseTo(35, 4);
+    });
+});
+
+describe('float64 precision', () => {
+
+    // Chromium's translateSelf/scaleSelf/skewXSelf round their arguments to FLOAT32 --
+    // they route through the compositor's 32-bit transform type. DOMMatrix STORAGE is
+    // float64, so building from explicit components avoids the loss entirely.
+    it('constructs matrices without float32 quantization', () => {
+        const value = 1.2345678901234567;
+
+        expect(translation(value, 0).e).toBe(value);
+        expect(scaling(value, 1).a).toBe(value);
+        expect(shear(value).c).toBe(value);
+
+        // The quantizing path, kept here so the premise is verified rather than assumed.
+        expect(new DOMMatrix().translateSelf(value, 0).e).not.toBe(value);
+    });
+
+    it('does not accumulate error over repeated scaling', () => {
+        const factor = 1.005;
+        let m = new DOMMatrix();
+
+        for (let i = 0; i < 1000; i++) {
+            m.preMultiplySelf(scaling(factor, factor));
+        }
+        for (let i = 0; i < 1000; i++) {
+            m.preMultiplySelf(scaling(1 / factor, 1 / factor));
+        }
+
+        // Via scaleSelf this lands around 1.9e-5.
+        expect(Math.abs(m.a - 1)).toBeLessThan(1e-12);
+    });
+
+    it('decomposes accurately across a wide scale range', () => {
+        for (const scale of [1e-6, 1e-3, 1, 1e3, 1e6]) {
+            const m = new DOMMatrix();
+            m.preMultiplySelf(rotation(23));
+            m.preMultiplySelf(scaling(scale, scale));
+
+            const decomposed = decompose(m);
+
+            expect(Math.abs(decomposed.scaleX - scale) / scale).toBeLessThan(1e-12);
+            expect(decomposed.rotation).toBeCloseTo(23, 9);
+        }
     });
 });

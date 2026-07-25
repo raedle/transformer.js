@@ -1,4 +1,4 @@
-import { isInvertible } from '../utils/matrix';
+import { isInvertible, translation } from '../utils/matrix';
 
 /**
  * The base class for a transforms.
@@ -38,9 +38,9 @@ export default class Transform {
         // C is a pure translation, so C^-1 is just the negated translation. The
         // previous implementation ran a full Gauss-Jordan inversion here, several
         // times per transform per frame.
-        matrix.preMultiplySelf(new DOMMatrix().translateSelf(-x, -y));
+        matrix.preMultiplySelf(translation(-x, -y));
         matrix.preMultiplySelf(this.matrix);
-        matrix.preMultiplySelf(new DOMMatrix().translateSelf(x, y));
+        matrix.preMultiplySelf(translation(x, y));
     }
 
     /**
@@ -53,9 +53,9 @@ export default class Transform {
     unapply(matrix) {
         const { x, y } = this._centerPoint;
 
-        matrix.preMultiplySelf(new DOMMatrix().translateSelf(-x, -y));
+        matrix.preMultiplySelf(translation(-x, -y));
         matrix.preMultiplySelf(this.inverseMatrix());
-        matrix.preMultiplySelf(new DOMMatrix().translateSelf(x, y));
+        matrix.preMultiplySelf(translation(x, y));
     }
 
     /**
