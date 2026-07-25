@@ -22,17 +22,16 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "scripts": {
-    "prepack": "npm run build:lib",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src/ examples/ test/ *.mjs",
+    "lint": "eslint src/ site/ test/ *.mjs",
     "start": "vite",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "npm run clean && npm run build:examples && npm run build:lib",
+    "prepack": "npm run build:lib",
+    "build": "npm run clean && npm run build:site && npm run build:lib",
     "build:lib": "vite build --config vite.lib.config.mjs",
-    "build:examples": "vite build",
-    "deploy": "npm run build && gh-pages -d dist",
-    "bench": "npm run build:lib --silent && node bench/run.mjs"
+    "build:site": "vite build",
+    "deploy": "npm run build && gh-pages -d dist"
   },
   "repository": {
     "type": "git",
@@ -57,13 +56,18 @@
   },
   "homepage": "https://github.com/raedle/transformer.js#readme",
   "devDependencies": {
+    "@astryxdesign/core": "^0.1.8",
     "@eslint/js": "^10.0.1",
+    "@stylexjs/stylex": "^0.19.0",
+    "@vitejs/plugin-react": "^6.0.4",
     "@vitest/browser": "^4.1.10",
     "@vitest/browser-playwright": "^4.1.10",
     "eslint": "^10.8.0",
     "gh-pages": "^6.3.0",
     "globals": "^17.7.0",
     "playwright": "^1.62.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
     "vite": "^8.1.5",
     "vitest": "^4.1.10"
   }

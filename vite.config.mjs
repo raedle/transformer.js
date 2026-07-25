@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 import pkg from './package.json' with { type: 'json' };
@@ -6,35 +7,23 @@ import pkg from './package.json' with { type: 'json' };
 const here = fileURLToPath(new URL('.', import.meta.url));
 
 /**
- * Config for the examples site (npm start / npm run build:examples).
+ * Config for the documentation site.
  *
- * The library build lives in vite.lib.config.mjs. Each example is a plain HTML page
- * with a module entry, so no templating step is involved -- the .hbs files this
- * replaced contained no Handlebars syntax at all.
+ * React + Astryx are DEV dependencies of the site only. `files` in package.json ships
+ * just the two dist bundles, so the published library keeps zero runtime dependencies.
  */
 export default defineConfig({
-    // The examples import the library from src/, so they need the same substitution
-    // as the lib build — otherwise the deployed site reports itself as version 'dev'.
+    // The site imports the library from src/, so it needs the same version
+    // substitution as the lib build; otherwise it reports itself as 'dev'.
     define: {
         PKG_VERSION: JSON.stringify(pkg.version)
     },
-    root: resolve(here, 'examples'),
+    plugins: [react()],
+    root: resolve(here, 'site'),
     base: './',
     build: {
         outDir: resolve(here, 'dist'),
-        emptyOutDir: true,
-        rollupOptions: {
-            input: {
-                index: resolve(here, 'examples/index.html'),
-                lab: resolve(here, 'examples/lab/index.html'),
-                basic: resolve(here, 'examples/basic/index.html'),
-                custom: resolve(here, 'examples/custom/index.html'),
-                touch: resolve(here, 'examples/touch/index.html'),
-                nested: resolve(here, 'examples/nested/index.html')
-            }
-        }
+        emptyOutDir: true
     },
-    server: {
-        open: true
-    }
+    server: { open: true }
 });

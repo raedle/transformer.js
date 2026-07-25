@@ -1,15 +1,19 @@
 # transformer.js
-A JavaScript library for 3d transformations
+
+A dependency-free JavaScript library for 2D affine transformations (pan, pinch,
+rotate) of HTML and SVG elements in arbitrary nested hierarchies.
 
 ## Motivation
 While working on a zoomable drawing canvas for mobile and desktop use, I figured out that it was incredibly difficult to find a web library that—out-of-the-box—supports panning, scaling, and rotation of HTML and SVG elements. The few libraries that I found did not really fulfill all requirements, which are basic 2d transformations of visual elements in arbitrary nested hierarchies. Therefore, I found myself spending time on implementing transformer.js to exactly meet my requirements. Maybe this will be useful for someone else, which is why I want to share it with the public as open source project.
 
 # Documentation
 
-The documentation will be updated gradually. In the meantime try out the examples at https://raedle.github.io/transformer.js
+Full documentation and six interactive demos: https://raedle.github.io/transformer.js
 
-> **Note:** that published site is built from a 2018 commit and still describes the
-> Hammer.js-based API. Run `npm start` for examples matching this source.
+The site is a single-page manual — overview, API tables, and demos covering nested
+transformers, deep zoom, SVG viewBox handling, multi-touch, hierarchy depth, and the
+decomposition itself. Every demo shows its own source. Run `npm start` to serve it
+locally.
 
 ## Usage
 
@@ -53,11 +57,19 @@ dependencies and runs in any browser with `DOMMatrix` and Pointer Events.
 * Clone project `git clone https://github.com/raedle/transformer.js.git`
 * Go to project root `cd transformer.js`
 * Run `npm install` to install all project dependencies. All dependencies are listed in the [package.json](package.json) file.
-* Run `npm start` to run the examples. Vite opens a browser at http://localhost:5173 automatically; if not, open that address manually.
+* Run `npm start` to serve the documentation site. Vite opens a browser at http://localhost:5173 automatically; if not, open that address manually.
 
-`npm run build` produces both the examples site and the distributable library in
-`dist/`: `transformer.mjs` (ESM) and `transformer.umd.js` (UMD, which keeps the
-`Transformer` browser global).
+`npm run build` produces both the site and the distributable library in `dist/`:
+`transformer.mjs` (ESM) and `transformer.umd.js` (UMD, which keeps the `Transformer`
+browser global). `npm run deploy` publishes the site to GitHub Pages.
+
+## The site
+
+Built with [Astryx](https://astryx.atmeta.com/) (React + StyleX) under a custom theme,
+*Calibration Manual* — Swiss technical publishing crossed with a precision instrument
+panel. React and Astryx are devDependencies of the site only: `files` in package.json
+ships nothing but the two library bundles, so **the published package keeps zero
+runtime dependencies**.
 
 ## Tests
 

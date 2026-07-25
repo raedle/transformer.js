@@ -7,7 +7,7 @@ import globals from 'globals';
 export default [
     js.configs.recommended,
     {
-        files: ['src/**/*.js', 'examples/**/*.js'],
+        files: ['src/**/*.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'module',
@@ -19,6 +19,22 @@ export default [
         },
         rules: {
             semi: 'error'
+        }
+    },
+    {
+        // The documentation site: React + JSX, and it may reach for browser globals.
+        files: ['site/**/*.{js,jsx}'],
+        languageOptions: {
+            ecmaVersion: 'latest',
+            sourceType: 'module',
+            parserOptions: { ecmaFeatures: { jsx: true } },
+            globals: { ...globals.browser, PKG_VERSION: 'readonly' }
+        },
+        rules: {
+            semi: 'error',
+            // JSX use is invisible to the base rule without the React plugin, which is
+            // more machinery than one site needs.
+            'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z]' }]
         }
     },
     {
