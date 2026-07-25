@@ -1,7 +1,5 @@
 import Point from './utils/point';
 import Matrix from './utils/matrix';
-import RotateTransform from './transforms/rotate-transform';
-import ScaleTransform from './transforms/scale-transform';
 import MatrixTransform from './transforms/matrix-transform';
 import TransformGroup from './transforms/transform-group';
 import packageMetadata from '../package.json';

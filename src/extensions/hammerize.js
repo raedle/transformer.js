@@ -6,8 +6,6 @@ import TransformGroup from '../transforms/transform-group';
 
 import { bind } from './bind';
 
-import Hammer from 'hammerjs';
-
 const hammerize = (obj, options = {}) => {
     options = Object.assign({
         pan: true,
@@ -25,14 +23,18 @@ const hammerize = (obj, options = {}) => {
             return transformer;
         }
 
-        if (!Hammer || !Hammer.Manager) {
+        const HammerApi = options.Hammer || (
+            typeof window !== 'undefined' ? window.Hammer : null
+        );
+
+        if (!HammerApi || !HammerApi.Manager) {
             throw new Error(`hammerize requires Hammer.js`);
         }
 
-        const hammerManager = new Hammer.Manager(obj);
-        const panRecognizer = new Hammer.Pan({ threshold: 0, pointers: 0 });
-        const rotateRecognizer = new Hammer.Rotate({ threshold: 0 });
-        const pinchRecognizer = new Hammer.Pinch({ threshold: 0 });
+        const hammerManager = new HammerApi.Manager(obj);
+        const panRecognizer = new HammerApi.Pan({ threshold: 0, pointers: 0 });
+        const rotateRecognizer = new HammerApi.Rotate({ threshold: 0 });
+        const pinchRecognizer = new HammerApi.Pinch({ threshold: 0 });
 
         hammerManager.add(panRecognizer);
         hammerManager.add(rotateRecognizer).recognizeWith(panRecognizer);

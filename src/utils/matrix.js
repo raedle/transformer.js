@@ -480,7 +480,9 @@ export default class Matrix {
             try {
                 return Matrix.fromDOMMatrix(new DOMMatrixType(rawTransform), is3D);
             } catch (error) {
-                throw new Error(`cannot parse CSS transform: ${rawTransform}`);
+                throw new Error(`cannot parse CSS transform: ${rawTransform}`, {
+                    cause: error
+                });
             }
         }
 

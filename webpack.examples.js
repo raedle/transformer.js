@@ -1,101 +1,56 @@
-const fs = require('fs');
 const path = require('path');
 
-const webpack = require('webpack');
-const merge = require('webpack-merge');
-const ExtractTextPlugin = require('extract-text-webpack-plugin');
+const HtmlWebpackPlugin = require('html-webpack-plugin');
+const MiniCssExtractPlugin = require('mini-css-extract-plugin');
+const { merge } = require('webpack-merge');
+
 const common = require('./webpack.common.js');
 
-const HtmlWebpackPlugin = require('html-webpack-plugin');
-const HtmlWebpackIncludeAssetsPlugin = require('html-webpack-include-assets-plugin');
-
-let configs = [];
-
-const addIndexConfig = () => {
-    let example = 'index';
-
-    let name = example;
-
-    let config = {
-        entry: `./examples/${example}/main.js`,
-        module: {
-            rules: [
-                {
-                    test: /\.handlebars$/,
-                    loader: "handlebars-loader"
-                },
-                {
-                    test: /\.css/,
-                    use: ExtractTextPlugin.extract({
-                        fallback: "style-loader",
-                        use: "css-loader"
-                    })
+const createExampleConfig = (folder, name, root = false) => merge(common, {
+    mode: 'development',
+    entry: `./examples/${folder}/main.js`,
+    module: {
+        rules: [
+            {
+                test: /\.hbs$/,
+                loader: 'html-loader',
+                options: {
+                    sources: false
                 }
-            ],
-        },
-        plugins: [
-            new HtmlWebpackPlugin({
-                title: `Transformer.js`,
-                template: `handlebars-loader!./examples/${example}/index.hbs`,
-                filename: `index.html`,
-                inject: 'head'
-            }),
-            new HtmlWebpackIncludeAssetsPlugin({
-                assets: ['transformer.min.js'],
-                append: false
-            }),
-            new ExtractTextPlugin(`${name}.css`)
-        ],
-        output: {
-            path: path.resolve(__dirname, `dist`),
-            filename: `${name}.js`
+            },
+            {
+                test: /\.css$/,
+                use: [MiniCssExtractPlugin.loader, 'css-loader']
+            }
+        ]
+    },
+    plugins: [
+        new HtmlWebpackPlugin({
+            title: root ? 'Transformer.js' : `${name} Example`,
+            template: `./examples/${folder}/index.hbs`,
+            filename: 'index.html',
+            inject: 'head',
+            scriptLoading: 'blocking'
+        }),
+        new MiniCssExtractPlugin({
+            filename: `${name}.css`
+        })
+    ],
+    output: {
+        path: path.resolve(__dirname, root ? 'dist' : `dist/${name}`),
+        filename: `${name}.js`
+    },
+    devServer: {
+        static: {
+            directory: path.resolve(__dirname, 'dist')
         }
-    };
-    configs.push(config);
-};
-addIndexConfig();
-
-// get all handlebar files '.hbs'
-let examples = fs.readdirSync('./examples').filter((folder) => folder.endsWith('-example'));
-examples.forEach((example) => {
-    let name = path.basename(example, '-example');
-
-    let config = {
-        entry: `./examples/${example}/main.js`,
-        module: {
-            rules: [
-                {
-                    test: /\.handlebars$/,
-                    loader: "handlebars-loader"
-                },
-                {
-                    test: /\.css/,
-                    use: ExtractTextPlugin.extract({
-                        fallback: "style-loader",
-                        use: "css-loader"
-                    })
-                }
-            ],
-        },
-        plugins: [
-            new HtmlWebpackPlugin({
-                title: `${name} Example`,
-                template: `handlebars-loader!./examples/${example}/index.hbs`,
-                filename: `index.html`,
-                inject: 'head'
-            }),
-            new HtmlWebpackIncludeAssetsPlugin({
-                assets: ['../transformer.min.js'],
-                append: false
-            }),
-            new ExtractTextPlugin(`${name}.css`)
-        ],
-        output: {
-            path: path.resolve(__dirname, `dist/${name}`),
-            filename: `${name}.js`
-        }
-    };
-    configs.push(config);
+    }
 });
 
-module.exports = configs;
+module.exports = [
+    createExampleConfig('index', 'index', true),
+    createExampleConfig('basic-example', 'basic'),
+    createExampleConfig('custom-example', 'custom'),
+    createExampleConfig('hammerjs-example', 'hammerjs'),
+    createExampleConfig('nested-example', 'nested')
+];

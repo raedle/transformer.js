@@ -66,7 +66,7 @@ export default class Transform {
     }
 
     /* jshint ignore:start */
-    static from(matrix) {
+    static from() {
         throw new Error(`inverse not implemented for transform`);
     }
     /* jshint ignore:end */

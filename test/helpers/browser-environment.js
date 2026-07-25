@@ -42,7 +42,8 @@ function createBrowserEnvironment(overrides = {}) {
         Promise,
         setTimeout,
         SVGElement: class SVGElement {},
-        window
+        window,
+        self: window
     };
 
     vm.runInNewContext(fs.readFileSync(bundlePath, 'utf8'), context, {

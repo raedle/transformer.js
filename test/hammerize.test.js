@@ -65,10 +65,10 @@ async function finishHammerize(binding, animationFrames) {
 
 test('hammerize is single-instance and removes all integration state', async () => {
     const Hammer = createHammer();
-    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const { animationFrames, api } = createBrowserEnvironment();
     const element = createElement(createElement());
-    const transformer = await finishHammerize(api.hammerize(element), animationFrames);
-    const repeated = await api.hammerize(element);
+    const transformer = await finishHammerize(api.hammerize(element, { Hammer }), animationFrames);
+    const repeated = await api.hammerize(element, { Hammer });
 
     assert.equal(repeated, transformer);
     assert.equal(Hammer.Manager.instances.length, 1);
