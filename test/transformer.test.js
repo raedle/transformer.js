@@ -65,6 +65,25 @@ test('binding preserves arbitrary 2D affine matrices', async () => {
     assert.equal(window.getComputedStyle(element).transform, rawTransform);
 });
 
+test('binding absorbs individual CSS transforms without double applying them', async () => {
+    const { animationFrames, api } = createBrowserEnvironment({
+        getComputedStyle: () => ({
+            transform: 'none',
+            transformOrigin: '0 0',
+            translate: '10px 20px',
+            rotate: '90deg',
+            scale: '2'
+        })
+    });
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+
+    assert.equal(element.style.translate, 'none');
+    assert.equal(element.style.rotate, 'none');
+    assert.equal(element.style.scale, 'none');
+    assert.equal(element.style.transform, transformer.getLocalTransformMatrix().toCss());
+});
+
 test('completing a render transform merges it into the base matrix', async () => {
     const { animationFrames, api } = createBrowserEnvironment();
     const element = createElement(createElement());

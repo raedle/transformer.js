@@ -451,6 +451,7 @@ export default class Matrix {
      */
     static from(element) {
         let rawTransform = "none";
+        let individualTransforms = null;
 
         if (typeof SVGElement !== 'undefined' && element instanceof SVGElement) {
             const transformList = element.transform && element.transform.baseVal;
@@ -466,27 +467,102 @@ export default class Matrix {
                 rawTransform = element.style.transform;
             }
         } else if (element.nodeType === 1) {
-            rawTransform = window.getComputedStyle(element).transform;
+            const computedStyle = window.getComputedStyle(element);
+            rawTransform = computedStyle.transform;
+            individualTransforms = Matrix.fromIndividualTransforms(computedStyle, element);
         }
 
+        let matrix;
         if (!rawTransform || rawTransform === "none") {
-            return Matrix.identity(3);
-        }
+            matrix = Matrix.identity(3);
+        } else {
+            const is3D = rawTransform.trim().indexOf("matrix3d(") === 0;
+            const DOMMatrixType = window.DOMMatrixReadOnly || window.DOMMatrix;
 
-        const is3D = rawTransform.trim().indexOf("matrix3d(") === 0;
-        const DOMMatrixType = window.DOMMatrixReadOnly || window.DOMMatrix;
-
-        if (DOMMatrixType) {
-            try {
-                return Matrix.fromDOMMatrix(new DOMMatrixType(rawTransform), is3D);
-            } catch (error) {
-                throw new Error(`cannot parse CSS transform: ${rawTransform}`, {
-                    cause: error
-                });
+            if (DOMMatrixType) {
+                try {
+                    matrix = Matrix.fromDOMMatrix(new DOMMatrixType(rawTransform), is3D);
+                } catch (error) {
+                    throw new Error(`cannot parse CSS transform: ${rawTransform}`, {
+                        cause: error
+                    });
+                }
+            } else {
+                matrix = Matrix.fromCssMatrix(rawTransform);
             }
         }
 
-        return Matrix.fromCssMatrix(rawTransform);
+        return individualTransforms
+            ? individualTransforms.multiply(matrix)
+            : matrix;
+    }
+
+    static fromIndividualTransforms(computedStyle, element) {
+        const matrix = Matrix.identity(3);
+        const translate = computedStyle.translate;
+        const rotate = computedStyle.rotate;
+        const scale = computedStyle.scale;
+
+        if (translate && translate !== 'none') {
+            const values = translate.trim().split(/\s+/);
+            const x = Matrix.parseCssLength(values[0], element.offsetWidth || 0);
+            const y = values.length > 1
+                ? Matrix.parseCssLength(values[1], element.offsetHeight || 0)
+                : 0;
+            const z = values.length > 2 ? Matrix.parseCssLength(values[2], 0) : 0;
+            if (z !== 0) {
+                throw new Error(`3D individual translate is not supported`);
+            }
+            matrix.translate(x, y);
+        }
+
+        if (rotate && rotate !== 'none') {
+            const values = rotate.trim().split(/\s+/);
+            let angleValue = values[values.length - 1];
+            const axis = values.slice(0, -1).join(' ');
+            if (axis && axis !== 'z' && axis !== '0 0 1') {
+                throw new Error(`3D individual rotate is not supported`);
+            }
+            matrix.rotate(Matrix.parseCssAngle(angleValue));
+        }
+
+        if (scale && scale !== 'none') {
+            const values = scale.trim().split(/\s+/).map(value => Number(value));
+            if (values.some(value => !Number.isFinite(value))) {
+                throw new Error(`cannot parse individual scale: ${scale}`);
+            }
+            if (values.length > 2 && values[2] !== 1) {
+                throw new Error(`3D individual scale is not supported`);
+            }
+            matrix.scale(values[0], values.length > 1 ? values[1] : values[0]);
+        }
+
+        return matrix.equals(Matrix.identity(3)) ? null : matrix;
+    }
+
+    static parseCssLength(value, percentageReference) {
+        const match = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(px|%)?$/i.exec(value);
+        if (!match) {
+            throw new Error(`cannot parse CSS length: ${value}`);
+        }
+
+        const number = Number(match[1]);
+        return match[2] === '%' ? (number / 100) * percentageReference : number;
+    }
+
+    static parseCssAngle(value) {
+        const match = /^([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(deg|grad|rad|turn)$/i.exec(value);
+        if (!match) {
+            throw new Error(`cannot parse CSS angle: ${value}`);
+        }
+
+        const number = Number(match[1]);
+        switch (match[2].toLowerCase()) {
+            case 'grad': return number * 0.9;
+            case 'rad': return number * (180 / Math.PI);
+            case 'turn': return number * 360;
+            default: return number;
+        }
     }
 
     static fromDOMMatrix(matrix, force3D = false) {

@@ -96,6 +96,30 @@ test('CSS matrix fallback accepts scientific notation', () => {
     ]);
 });
 
+test('individual CSS transforms compose before the transform property', () => {
+    const { api, window } = createBrowserEnvironment();
+    const element = {
+        nodeType: 1,
+        offsetHeight: 200,
+        offsetWidth: 400
+    };
+    window.getComputedStyle = () => ({
+        transform: 'matrix(1, 0, 0, 1, 5, 6)',
+        translate: '25% 10%',
+        rotate: '0.25turn',
+        scale: '2 3'
+    });
+    const expected = api.Matrix.identity(3);
+    expected.translate(100, 20);
+    expected.rotate(90);
+    expected.scale(2, 3);
+    expected.translate(5, 6);
+
+    const matrix = api.Matrix.from(element);
+
+    assertMatrixClose(matrix, expected);
+});
+
 test('rectangular matrices can be multiplied when their inner dimensions match', () => {
     const { api } = createBrowserEnvironment();
     const left = new api.Matrix([

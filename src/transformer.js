@@ -68,6 +68,7 @@ export default class Transformer {
         this._transforms = transformGroup;
         this._layoutMatrix = Matrix.identity(3);
         this.refreshLayout();
+        this.normalizeIndividualTransforms();
 
         if (debug) {
 
@@ -109,6 +110,19 @@ export default class Transformer {
             Number.isFinite(x) ? x : 0,
             Number.isFinite(y) ? y : 0
         );
+    }
+
+    /**
+     * Moves individual transform properties into the managed transform matrix.
+     */
+    normalizeIndividualTransforms() {
+        const computedStyle = window.getComputedStyle(this.element);
+
+        ['translate', 'rotate', 'scale'].forEach(property => {
+            if (computedStyle[property] && computedStyle[property] !== 'none') {
+                this.element.style[property] = 'none';
+            }
+        });
     }
 
     /**
