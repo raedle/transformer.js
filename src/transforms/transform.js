@@ -102,9 +102,7 @@ export default class Transform {
         this._centerPoint.y = 0;
     }
 
-    /* jshint ignore:start */
-    static from(matrix) {
+    static from() {
         throw new Error(`from not implemented for transform`);
     }
-    /* jshint ignore:end */
 }

@@ -1,5 +1,6 @@
 import '../assets/style.css';
 import './style.css';
+import { hammerize } from '../../src/index';
 
 /**
  * Custom example.
@@ -23,7 +24,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // make all objects interactive
     Array.prototype.forEach.call(objects, (obj) => {
 
-        Transformer.hammerize(obj, {
+        hammerize(obj, {
 
             debug: true,
 

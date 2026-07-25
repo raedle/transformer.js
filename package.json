@@ -2,8 +2,16 @@
   "name": "transformer.js",
   "version": "1.0.0",
   "description": "A JavaScript library for 3d transformations",
-  "main": "dist/transformer.js",
-  "module": "src/index.js",
+  "main": "dist/transformer.umd.js",
+  "module": "dist/transformer.mjs",
+  "exports": {
+    ".": {
+      "import": "./dist/transformer.mjs",
+      "require": "./dist/transformer.umd.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "sideEffects": false,
   "files": [
     "dist",
     "src",
@@ -17,15 +25,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src/ examples/",
-    "watch": "webpack --progress --watch",
-    "start": "webpack-dev-server --config webpack.examples.js --open",
+    "start": "vite",
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
-    "prebuild": "npm run clean",
-    "build": "webpack",
-    "build:lib": "webpack --config webpack.lib.js",
-    "build:lib.min": "webpack --config webpack.lib.min.js",
-    "build:examples": "webpack --config webpack.examples.js",
-    "deploy": "webpack && gh-pages -d dist"
+    "build": "npm run clean && npm run build:examples && npm run build:lib",
+    "build:lib": "vite build --config vite.lib.config.mjs",
+    "build:examples": "vite build",
+    "deploy": "npm run build && gh-pages -d dist"
   },
   "repository": {
     "type": "git",
@@ -42,30 +47,16 @@
   },
   "homepage": "https://github.com/raedle/transformer.js#readme",
   "devDependencies": {
-    "@babel/core": "^7.0.0-beta.32",
-    "@babel/preset-env": "^7.0.0-beta.32",
+    "@eslint/js": "^10.0.1",
     "@vitest/browser": "^4.1.10",
     "@vitest/browser-playwright": "^4.1.10",
-    "babel-loader": "^8.0.0-beta.0",
-    "clean-webpack-plugin": "^0.1.17",
-    "css-loader": "^0.28.7",
-    "eslint": "^4.12.0",
-    "eslint-loader": "^1.9.0",
-    "extract-text-webpack-plugin": "^3.0.2",
-    "file-loader": "^1.1.5",
-    "gh-pages": "^1.1.0",
+    "eslint": "^10.8.0",
+    "gh-pages": "^6.3.0",
+    "globals": "^17.7.0",
     "hammerjs": "^2.0.8",
-    "handlebars": "^4.0.11",
-    "html-webpack-include-assets-plugin": "^1.0.2",
-    "html-webpack-plugin": "^2.30.1",
     "playwright": "^1.62.0",
-    "style-loader": "^0.19.0",
     "vite": "^8.1.5",
-    "vitest": "^4.1.10",
-    "webpack": "^3.8.1",
-    "webpack-dev-server": "^2.9.5",
-    "webpack-merge": "^4.1.1",
-    "handlebars-loader": "^1.6.0"
+    "vitest": "^4.1.10"
   },
   "peerDependencies": {
     "hammerjs": "^2.0.8"

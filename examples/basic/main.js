@@ -1,5 +1,6 @@
 import '../assets/style.css';
 import './style.css';
+import { bind, TransformGroup, ScaleTransform, RotateTransform, TranslateTransform } from '../../src/index';
 
 /**
  * Basic example.
@@ -21,14 +22,14 @@ document.addEventListener("DOMContentLoaded", function () {
     // make all objects interactive
     Array.prototype.forEach.call(objects, (obj) => {
 
-        Transformer.bind(obj, null, true).then((transformer) => {
+        bind(obj, null, true).then((transformer) => {
 
             // The volatile layer the drag writes into. Order matters: this must match
             // the order Transformer composes its committed transforms in.
-            const renderTransform = new Transformer.TransformGroup();
-            const scaleTransform = obj.scaleTransform = new Transformer.ScaleTransform();
-            const rotateTransform = obj.rotateTransform = new Transformer.RotateTransform();
-            const translateTransform = obj.translateTransform = new Transformer.TranslateTransform();
+            const renderTransform = new TransformGroup();
+            const scaleTransform = obj.scaleTransform = new ScaleTransform();
+            const rotateTransform = obj.rotateTransform = new RotateTransform();
+            const translateTransform = obj.translateTransform = new TranslateTransform();
             renderTransform.add(scaleTransform);
             renderTransform.add(rotateTransform);
             renderTransform.add(translateTransform);

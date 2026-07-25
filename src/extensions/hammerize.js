@@ -9,7 +9,14 @@ const hammerize = (obj, options) => {
 
     return new Promise((resolve, reject) => {
 
+        // Hammer is loaded separately (script tag or bundler external), so fail with
+        // something readable rather than "Cannot read property 'Manager' of undefined".
         const Hammer = window.Hammer;
+
+        if (!Hammer) {
+            reject(new Error(`hammerize requires Hammer.js to be loaded (window.Hammer is undefined)`));
+            return;
+        }
 
         options = Object.assign({
             pan: true,
@@ -287,7 +294,7 @@ const hammerize = (obj, options) => {
 
             // return modified transformer
             resolve(transformer);
-        });
+        }).catch(reject);
     });
 };
 

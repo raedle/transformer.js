@@ -15,7 +15,11 @@ This is a [Node.js](https://nodejs.org/) project and requires Node.js version >=
 * Clone project `git clone https://github.com/raedle/transformer.js.git`
 * Go to project root `cd transformer.js`
 * Run `npm install` to install all project dependencies. All dependencies are listed in the [package.json](package.json) file.
-* Run `npm start` to run examples. The command should also open a browser at http://localhost:8080. If not, then open browser and point it to http://localhost:8080
+* Run `npm start` to run the examples. Vite opens a browser at http://localhost:5173 automatically; if not, open that address manually.
+
+`npm run build` produces both the examples site and the distributable library in
+`dist/`: `transformer.mjs` (ESM) and `transformer.umd.js` (UMD, which keeps the
+`Transformer` browser global).
 
 ## Tests
 
