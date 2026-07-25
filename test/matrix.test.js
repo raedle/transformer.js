@@ -130,3 +130,18 @@ test('repeated operations retain enough precision for interactive transforms', (
 
     assert.ok(Math.abs(matrix.angle - 100) < 1e-10);
 });
+
+test('transform groups remove transforms by identity', () => {
+    const { api } = createBrowserEnvironment();
+    const group = new api.TransformGroup();
+    const first = new api.TranslateTransform(1, 2);
+    const second = new api.TranslateTransform(3, 4);
+    group.add(first);
+    group.add(second, true);
+
+    group.remove(first);
+
+    assert.equal(group.transforms.length, 1);
+    assert.equal(group.transforms[0].transform, second);
+    assert.throws(() => group.remove(first), /not part/);
+});

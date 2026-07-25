@@ -67,14 +67,15 @@ export default class TransformGroup extends Transform {
             throw new Error(`transform needs to be of type ${Transform.name}`);
         }
 
+        const index = this.transforms.findIndex(entry => entry.transform === transform);
+
         // Check if transform is part of transform group.
-        if (!this.transforms.contains(transform)) {
+        if (index < 0) {
             throw new Error(`transform is not part of this transform group`);
         }
 
         // Remove transform from transform group.
-        const idx = this.transforms.indexOf(transform);
-        this.transforms.splice(idx, 1);
+        this.transforms.splice(index, 1);
     }
 
     /**
