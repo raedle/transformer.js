@@ -107,10 +107,28 @@ describe('isInvertible', () => {
     });
 
     // D18: DOMMatrix.inverse() does not throw on a singular matrix — it returns NaNs
-    // that then poison every later multiplication. Pinching to nothing reaches this.
-    it('rejects a singular matrix (D18)', () => {
+    // that then poison every later multiplication.
+    it('rejects a genuinely singular matrix (D18)', () => {
         expect(isInvertible(new DOMMatrix().scaleSelf(0, 0))).toBe(false);
-        expect(isInvertible(new DOMMatrix().scaleSelf(1e-12, 1e-12))).toBe(false);
+        // Rank-1: collapses onto a line. Renders, but cannot be inverted.
+        expect(isInvertible(new DOMMatrix([1, 2, 2, 4, 50, 60]))).toBe(false);
+    });
+
+    // The determinant is an AREA, so an absolute epsilon is not scale-invariant. A
+    // uniform scale of 3e-5 has determinant 9e-10 and used to be rejected as singular,
+    // which made a deeply zoomed-out canvas throw on every gesture, permanently.
+    it('accepts a very small but well-conditioned matrix', () => {
+        expect(isInvertible(new DOMMatrix().scaleSelf(3e-5, 3e-5))).toBe(true);
+        expect(isInvertible(new DOMMatrix().scaleSelf(1e-12, 1e-12))).toBe(true);
+    });
+
+    // A 3D matrix cannot be judged from its 2D sub-matrix: this one has a 2D
+    // determinant of 1 but inverts to all-NaN.
+    it('rejects a 3D matrix whose 2D sub-matrix looks fine', () => {
+        const flattenedZ = new DOMMatrix().scaleSelf(1, 1, 0);
+
+        expect(flattenedZ.is2D).toBe(false);
+        expect(isInvertible(flattenedZ)).toBe(false);
     });
 });
 

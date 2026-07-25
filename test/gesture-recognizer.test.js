@@ -5,14 +5,22 @@ import { el, cleanup } from './helpers';
 afterEach(cleanup);
 
 /**
- * PointerEvent is constructible in Chromium, but setPointerCapture rejects synthetic
- * pointer ids, which the recognizer already tolerates.
+ * Dispatches a synthetic PointerEvent straight at the node.
+ *
+ * IMPORTANT LIMITATION: setPointerCapture with a synthetic pointerId does not throw --
+ * it silently no-ops, and hasPointerCapture stays false. So these tests never establish
+ * real pointer capture, and the retargeting behaviour that capture provides in
+ * production (moves and releases continuing to arrive after the pointer leaves the
+ * element) is NOT covered here. Everything below exercises the state machine only;
+ * capture itself needs real input, e.g. Playwright/CDP.
  */
-function pointer(type, { id = 1, x = 0, y = 0, target }) {
+function pointer(type, { id = 1, x = 0, y = 0, target, button = 0 }) {
     const event = new PointerEvent(type, {
         pointerId: id,
         clientX: x,
         clientY: y,
+        button,
+        isPrimary: id === 1,
         bubbles: true,
         cancelable: true
     });
@@ -107,9 +115,11 @@ describe('GestureRecognizer', () => {
         recognizer.destroy();
     });
 
-    // Adding a finger mid-gesture must not make the element jump: the recognizer
-    // re-bases and folds the accumulated value forward.
-    it('keeps delta continuous when a second pointer is added', () => {
+    // Values are measured from the most recent onStart. Adding a finger fires a new
+    // onStart, so the delta restarts at zero rather than reporting the centre jump
+    // caused by the new finger landing. Consumers re-latch at that same instant, so the
+    // element does not move -- see test/interactive.test.js for that end-to-end.
+    it('restarts the delta at zero when a second pointer is added', () => {
         const node = el(null);
         const { events, recognizer } = record(node);
 
@@ -119,16 +129,22 @@ describe('GestureRecognizer', () => {
         const beforeAdd = events.move[events.move.length - 1].deltaX;
         expect(beforeAdd).toBeCloseTo(50, 4);
 
-        // Second finger lands; the centre moves, but the reported delta must not.
+        // Second finger lands 250px away, moving the centre a long way. The reported
+        // delta must NOT include that jump -- it is not a pan.
         pointer('pointerdown', { id: 2, x: 250, y: 0, target: node });
 
-        const afterAdd = events.start[events.start.length - 1].deltaX;
-        expect(afterAdd).toBeCloseTo(50, 4);
+        expect(events.start[events.start.length - 1].deltaX).toBeCloseTo(0, 4);
+
+        // And a genuine 10px move of both fingers (50->60 and 250->260) reads as 10,
+        // not as 10 plus the 50 already travelled.
+        pointer('pointermove', { id: 1, x: 60, y: 0, target: node });
+        pointer('pointermove', { id: 2, x: 260, y: 0, target: node });
+        expect(events.move[events.move.length - 1].deltaX).toBeCloseTo(10, 4);
 
         recognizer.destroy();
     });
 
-    it('keeps delta continuous when a pointer is removed', () => {
+    it('restarts the delta at zero when a pointer is removed', () => {
         const node = el(null);
         const { events, recognizer } = record(node);
 
@@ -142,9 +158,9 @@ describe('GestureRecognizer', () => {
 
         pointer('pointerup', { id: 2, x: 120, y: 0, target: node });
 
-        // One finger left; still no jump, and the gesture has not ended.
+        // One finger left; the gesture has not ended, and measurement restarts.
         expect(events.end).toHaveLength(0);
-        expect(events.start[events.start.length - 1].deltaX).toBeCloseTo(20, 4);
+        expect(events.start[events.start.length - 1].deltaX).toBeCloseTo(0, 4);
 
         recognizer.destroy();
     });
@@ -200,6 +216,54 @@ describe('GestureRecognizer', () => {
 
         recognizer.destroy();
         expect(node.style.touchAction).toBe('pan-y');
+    });
+
+    // Without a lostpointercapture listener, an element removed from the DOM mid-gesture
+    // never receives pointerup OR pointercancel, so the pointer stays in the map
+    // forever and the next gesture is measured against a phantom finger.
+    it('treats lostpointercapture as a release', () => {
+        const node = el(null);
+        const { events, recognizer } = record(node);
+
+        pointer('pointerdown', { x: 5, y: 5, target: node });
+        expect(recognizer.pointerCount).toBe(1);
+
+        node.dispatchEvent(new PointerEvent('lostpointercapture', {
+            pointerId: 1,
+            bubbles: true
+        }));
+
+        expect(recognizer.pointerCount).toBe(0);
+        expect(events.end).toHaveLength(1);
+
+        recognizer.destroy();
+    });
+
+    // A right-drag would otherwise pan the element, and the context menu then swallows
+    // the pointerup, leaving the pointer stuck down and poisoning every later gesture.
+    it('ignores non-primary mouse buttons', () => {
+        const node = el(null);
+        const { events, recognizer } = record(node);
+
+        pointer('pointerdown', { x: 0, y: 0, target: node, button: 2 });
+        pointer('pointermove', { x: 100, y: 0, target: node });
+
+        expect(events.start).toHaveLength(0);
+        expect(recognizer.pointerCount).toBe(0);
+
+        recognizer.destroy();
+    });
+
+    it('clears its target reference when the gesture ends', () => {
+        const node = el(null);
+        const { recognizer } = record(node);
+
+        pointer('pointerdown', { x: 0, y: 0, target: node });
+        pointer('pointerup', { x: 0, y: 0, target: node });
+
+        expect(recognizer._target).toBeNull();
+
+        recognizer.destroy();
     });
 
     it('stops listening after destroy', () => {

@@ -99,8 +99,33 @@ export function equals(a, b, epsilon = EPSILON) {
  * @returns {Boolean} True when the matrix is safely invertible.
  */
 export function isInvertible(matrix) {
-    const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
-    return Number.isFinite(determinant) && Math.abs(determinant) > EPSILON;
+    // A 3D matrix cannot be judged from the 2D sub-matrix: scale3d(1,1,0) has a 2D
+    // determinant of 1 yet inverts to all-NaN. Reject it outright — nothing in this
+    // library composes 3D matrices.
+    if (!matrix.is2D) {
+        return false;
+    }
+
+    const { a, b, c, d, e, f } = matrix;
+
+    if (![a, b, c, d, e, f].every(Number.isFinite)) {
+        return false;
+    }
+
+    const determinant = a * d - b * c;
+
+    // The determinant is an AREA, so an absolute epsilon is not scale-invariant: a
+    // uniform scale of 3e-5 has determinant 9e-10 and would be rejected as singular
+    // even though it inverts perfectly well. That made a deeply zoomed-out canvas
+    // throw on every gesture, permanently. Compare against the matrix's own magnitude
+    // instead, which is a relative test and independent of units.
+    const magnitude = Math.max(Math.hypot(a, b), Math.hypot(c, d));
+
+    if (magnitude === 0) {
+        return false;
+    }
+
+    return Math.abs(determinant) > EPSILON * magnitude * magnitude;
 }
 
 /**
@@ -142,15 +167,35 @@ export function decompose(matrix) {
     const scaleX = Math.hypot(a, b);
     const determinant = a * d - b * c;
 
-    // A degenerate matrix has no meaningful decomposition. Return something neutral
-    // rather than letting NaN/Infinity escape and poison every later multiplication.
-    if (scaleX === 0 || determinant === 0) {
+    // A degenerate matrix has no unique decomposition.
+    //
+    // Returning zeros here was worse than it looks: matrix(1,2,2,4,50,60) is rank-1 —
+    // it still renders, as a line — and has scaleX 2.24, but zero determinant. Zeroing
+    // the scale recomposed to matrix(0,0,0,0,...), which is valid CSS, so the element
+    // silently vanished and could never be recovered (every later pinch multiplied by
+    // zero). Preserve what IS well defined — translation, rotation and scaleX all are —
+    // and only neutralize the parts that genuinely are not.
+    if (scaleX === 0) {
         return {
             translateX: e,
             translateY: f,
             rotation: 0,
-            scaleX: 0,
-            scaleY: 0,
+            scaleX: 1,
+            scaleY: 1,
+            skewX: 0
+        };
+    }
+
+    if (determinant === 0) {
+        return {
+            translateX: e,
+            translateY: f,
+            rotation: (Math.atan2(b, a) * 180) / Math.PI,
+            scaleX,
+            // The matrix collapses one axis. Keeping scaleY at zero would reproduce it
+            // faithfully but leave the element unrecoverable, so fall back to a
+            // degenerate-but-usable unit scale on that axis.
+            scaleY: 1,
             skewX: 0
         };
     }

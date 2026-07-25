@@ -118,8 +118,7 @@ export default class Transformer {
      * 
      * @memberOf Transformer
      */
-    refreshTransforms() {
-        const matrix = this.getTransformMatrix();
+    refreshTransforms(matrix = this.getTransformMatrix()) {
         this._translateTransform.update(matrix);
         this._rotateTransform.update(matrix);
         this._scaleTransform.update(matrix);
@@ -158,7 +157,13 @@ export default class Transformer {
      */
     complete() {
         if (this.element.renderTransform) {
-            this.refreshTransforms();
+            // Commit from the matrix last composed, NOT by re-reading the DOM.
+            // reapplyTransforms defers its write to a frame, and pointerup usually
+            // arrives in the same task as the final pointermove — so getComputedStyle
+            // here returns the PREVIOUS frame's transform. Committing that and then
+            // resetting the render layer silently discarded the whole gesture, and a
+            // gesture short enough to fit in one frame was lost entirely.
+            this.refreshTransforms(this.elementMatrix || this.getTransformMatrix());
             this.element.renderTransform.reset();
         }
     }
@@ -186,24 +191,39 @@ export default class Transformer {
 
         this._pendingUpdate = new Promise((resolve) => {
 
-            window.requestAnimationFrame(() => {
+            this._pendingFrame = window.requestAnimationFrame(() => {
 
-                const updateElementTransform = () => {
-                    this.setCssTransform(toCss(this.elementMatrix));
-                };
+                this._pendingFrame = null;
 
-                if (typeof this.callback === 'function') {
-                    if (this.callback.call(this, this.elementMatrix)) {
-                        updateElementTransform();
-                    }
-                } else {
-                    updateElementTransform();
+                // destroy() may have run while this frame was queued. Everything below
+                // touches this.element, which destroy() deletes.
+                if (this._destroyed) {
+                    resolve(null);
+                    return;
                 }
 
-                this.updateInProgress = false;
-                this._pendingUpdate = null;
+                // The flags must be cleared even if the user callback throws. They used
+                // to be reset on the success path only, so a single bad frame left
+                // updateInProgress stuck true — every later update then returned the
+                // same never-settling promise and the element froze permanently.
+                try {
+                    const updateElementTransform = () => {
+                        this.setCssTransform(toCss(this.elementMatrix));
+                    };
 
-                resolve(this.elementMatrix);
+                    if (typeof this.callback === 'function') {
+                        if (this.callback.call(this, this.elementMatrix)) {
+                            updateElementTransform();
+                        }
+                    } else {
+                        updateElementTransform();
+                    }
+                } finally {
+                    this.updateInProgress = false;
+                    this._pendingUpdate = null;
+
+                    resolve(this.elementMatrix);
+                }
             });
         });
 
@@ -443,30 +463,44 @@ export default class Transformer {
             throw new Error(`delta point needs to be of instance DOMPoint`);
         }
 
-        const m = new DOMMatrix().translateSelf(deltaPoint.x, deltaPoint.y);
+        // A delta is a vector: only the linear part of the ancestor transforms applies
+        // to it, never any translation. Two separate traps here, both previously hit:
+        //
+        // 1. Carrying the delta as a matrix translation and reading e/f transforms it
+        //    as a POINT. Transform.unapply conjugates by the centre point (C·T⁻¹·C⁻¹),
+        //    which carries translation, so the pivot offset leaked into the result —
+        //    a 100px finger move became an 80px element move mid-pinch.
+        // 2. Unapplying Scale and Rotate in two separate passes composes them in the
+        //    wrong order. The inverse of T·R·S·K is K⁻¹·S⁻¹·R⁻¹, which needs ONE pass.
+        //
+        // So: transform the origin and the delta point through the same matrix and take
+        // the difference. That cancels every translation, whatever its source, and the
+        // single pass keeps the composition order right.
+        const m = new DOMMatrix();
 
-        // A delta is direction-and-magnitude only, so translation is deliberately not
-        // undone here — only scale and rotation affect it.
         this.getTransformHierarchy().forEach(({
           transformer,
             renderTransform
         }) => {
 
-            // Undo main transforms.
             if (transformer) {
-                transformer._transforms.unapply(m, ScaleTransform);
-                transformer._transforms.unapply(m, RotateTransform);
+                transformer._transforms.unapply(m);
             }
 
-            // Undo render transforms. Without this, a child's pan delta is computed
-            // against a stale parent while a parent gesture is still in flight.
-            if (renderTransform) {
-                renderTransform.unapply(m, ScaleTransform);
-                renderTransform.unapply(m, RotateTransform);
+            // Skip our OWN render transform. The render composite is T·R·S with the
+            // translation OUTERMOST, so the value we are about to write is expressed in
+            // the frame outside our own render scale and rotation — dividing by them
+            // here would double-count. An ancestor's render transform is different: it
+            // genuinely sits between us and the screen while its gesture is in flight.
+            if (renderTransform && transformer !== this) {
+                renderTransform.unapply(m);
             }
         });
 
-        return new DOMPoint(m.e, m.f);
+        const origin = new DOMPoint(0, 0).matrixTransform(m);
+        const moved = new DOMPoint(deltaPoint.x, deltaPoint.y).matrixTransform(m);
+
+        return new DOMPoint(moved.x - origin.x, moved.y - origin.y);
     }
 
     /**
@@ -493,7 +527,9 @@ export default class Transformer {
      */
     get globalRotation() {
         const m = new DOMMatrix();
-        this.toLocalSpace(m, RotateTransform);
+        // toGlobalSpace, not toLocalSpace: the latter UNAPPLIES the hierarchy, so it
+        // returned the inverse — a 30deg parent over a 20deg child reported -50.
+        this.toGlobalSpace(m, RotateTransform);
         return rotationOf(m);
     }
 
@@ -522,7 +558,9 @@ export default class Transformer {
      */
     get globalScale() {
         const m = new DOMMatrix();
-        this.toLocalSpace(m, ScaleTransform);
+        // toGlobalSpace, not toLocalSpace — see globalRotation. A scale-2 parent over a
+        // scale-3 child reported (0.167, 0.167) instead of (6, 6).
+        this.toGlobalSpace(m, ScaleTransform);
         return new DOMPoint(m.a, m.d);
     }
 
@@ -542,6 +580,16 @@ export default class Transformer {
      */
     destroy() {
         const element = this.element;
+
+        // A frame may already be queued. Its callback dereferences this.element, which
+        // is deleted below, so cancel it and mark the instance dead — the guard in
+        // updateElement covers the case where the frame has already been dequeued.
+        this._destroyed = true;
+
+        if (this._pendingFrame !== null && this._pendingFrame !== undefined) {
+            window.cancelAnimationFrame(this._pendingFrame);
+            this._pendingFrame = null;
+        }
 
         if (element) {
             // Remove the debug node, but only if this instance created it.

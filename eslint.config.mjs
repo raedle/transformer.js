@@ -30,5 +30,17 @@ export default [
                 ...globals.browser
             }
         }
+    },
+    {
+        // Build configs run in Node, not the browser. `latest` is needed for the
+        // import attribute syntax (`with { type: 'json' }`).
+        files: ['*.mjs'],
+        languageOptions: {
+            ecmaVersion: 'latest',
+            sourceType: 'module',
+            globals: {
+                ...globals.node
+            }
+        }
     }
 ];

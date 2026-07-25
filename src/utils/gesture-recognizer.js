@@ -10,14 +10,17 @@
  *
  *   { pointers, center, deltaX, deltaY, scale, rotation, target, srcEvent }
  *
- * - `deltaX`/`deltaY` are cumulative from the gesture start, in client pixels.
- * - `scale` is 1 at the start; `rotation` is 0 at the start, in degrees.
- * - All three stay CONTINUOUS when fingers are added or removed mid-gesture: the
- *   measurement is re-based and the accumulated value folded forward, so an element
- *   never jumps when a second finger lands.
- * - `onStart` fires again whenever the pointer set changes, so consumers can re-latch
- *   a pivot (the centre of a two-finger gesture is not the centre of a one-finger
- *   drag) without the values themselves discontinuing.
+ * MEASUREMENT CONTRACT: every value is relative to the MOST RECENT `onStart`, not to
+ * the first pointer down. `onStart` fires whenever the pointer set changes, so
+ * consumers must re-latch their own baseline there -- and because the reported values
+ * restart from zero at that same instant, doing so introduces no jump.
+ *
+ * An earlier version instead reported values cumulative from the first pointer down,
+ * folding an accumulated offset forward across pointer-set changes. That is a trap for
+ * consumers: any consumer that also re-latches its baseline (the natural thing to do,
+ * since the pivot of a two-finger gesture is not the pivot of a one-finger drag) then
+ * applies the gesture-so-far twice. It made an element leap 50px when a second finger
+ * landed, and squared the scale when a finger was lifted and re-landed mid-pinch.
  *
  * @class GestureRecognizer
  */
@@ -73,7 +76,7 @@ export default class GestureRecognizer {
      * @param {Element} element The element to recognize gestures on.
      * @param {Object} options
      * @param {Function} options.onStart Called when a gesture starts, and again
-     * whenever the pointer set changes.
+     * whenever the pointer set changes. Re-latch your baseline here.
      * @param {Function} options.onMove Called on every pointer move.
      * @param {Function} options.onEnd Called when the last pointer is released.
      * @param {Function} options.isValidTarget Optional predicate on the pointerdown
@@ -90,10 +93,8 @@ export default class GestureRecognizer {
         this._pointers = new Map();
         this._origin = null;
         this._target = null;
-
-        this._offset = { x: 0, y: 0, scale: 1, rotation: 0 };
-        this._lastAngle = 0;
         this._rotationAccum = 0;
+        this._lastAngle = 0;
 
         this._handleDown = this._handleDown.bind(this);
         this._handleMove = this._handleMove.bind(this);
@@ -103,6 +104,12 @@ export default class GestureRecognizer {
         element.addEventListener('pointermove', this._handleMove);
         element.addEventListener('pointerup', this._handleUp);
         element.addEventListener('pointercancel', this._handleUp);
+
+        // If capture is lost for any reason -- the element is removed from the DOM
+        // mid-gesture, or another element takes the pointer -- no pointerup or
+        // pointercancel ever arrives. Without this the pointer stays in the map
+        // forever, and the next gesture is measured against a phantom finger.
+        element.addEventListener('lostpointercapture', this._handleUp);
 
         // Without this the browser claims touch gestures for scrolling and zooming
         // before they ever reach us.
@@ -118,6 +125,13 @@ export default class GestureRecognizer {
     }
 
     _handleDown(event) {
+        // Only the primary button starts a gesture. A right-click drag would otherwise
+        // pan the element, and the context menu then swallows the pointerup, leaving
+        // the pointer stuck down forever.
+        if (event.button > 0) {
+            return;
+        }
+
         if (!this._isValidTarget(event)) {
             return;
         }
@@ -137,11 +151,6 @@ export default class GestureRecognizer {
 
         if (this._pointers.size === 0) {
             this._target = event.target;
-            this._offset = { x: 0, y: 0, scale: 1, rotation: 0 };
-            this._rotationAccum = 0;
-        } else {
-            // Fold BEFORE adding, while the origin still matches the current set.
-            this._foldOffset();
         }
 
         this._pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -175,52 +184,42 @@ export default class GestureRecognizer {
         }
 
         // Measure while the pointer is still counted, so the final gesture reflects
-        // where the interaction actually ended. This is also the fold for the
-        // pointers-remain case below, and must happen before the delete.
+        // where the interaction actually ended.
         const gesture = this._measure(event);
-        this._foldOffset();
 
         this._pointers.delete(event.pointerId);
+        this._releaseCapture(event.pointerId);
 
         if (this._pointers.size === 0) {
             this._origin = null;
+            this._target = null;
             this._onEnd(gesture);
             return;
         }
 
-        // Fingers remain: re-snapshot against what is still down, so the values do not
-        // jump, then let the consumer re-latch its pivot.
+        // Fingers remain. Re-base against what is still down and let the consumer
+        // re-latch; the reported values restart from zero, so nothing jumps.
         this._snapshotOrigin();
         this._onStart(this._measure(event));
     }
 
-    /**
-     * Folds the measurement so far into the accumulated offset.
-     *
-     * MUST be called BEFORE the pointer set changes. Measuring a new set against the
-     * old origin reports the jump caused by the change itself -- landing a second
-     * finger moves the centre, which would otherwise register as a large pan.
-     */
-    _foldOffset() {
-        if (!this._origin) {
+    _releaseCapture(pointerId) {
+        if (!this.element.releasePointerCapture || !this.element.hasPointerCapture) {
             return;
         }
 
-        const current = this._measure();
-
-        this._offset = {
-            x: current.deltaX,
-            y: current.deltaY,
-            scale: current.scale,
-            rotation: current.rotation
-        };
+        try {
+            if (this.element.hasPointerCapture(pointerId)) {
+                this.element.releasePointerCapture(pointerId);
+            }
+        } catch {
+            // Already released, or never captured.
+        }
     }
 
     /**
-     * Re-snapshots the origin from the pointers that are down now.
-     *
-     * Called AFTER the pointer set changes, so subsequent measurements are relative to
-     * the new arrangement and start from zero.
+     * Snapshots the reference arrangement. Everything reported until the next snapshot
+     * is measured against this, so all values restart from zero here.
      */
     _snapshotOrigin() {
         const pointers = [...this._pointers.values()];
@@ -241,20 +240,16 @@ export default class GestureRecognizer {
         const origin = this._origin;
         const center = centerOf(pointers);
 
-        let scale = this._offset.scale;
-
         // Scale needs two pointers both now and at the origin to mean anything.
-        if (pointers.length >= 2 && origin.count >= 2 && origin.distance > 0) {
-            scale = this._offset.scale * (spanOf(pointers).distance / origin.distance);
-        }
+        const pinching = pointers.length >= 2 && origin.count >= 2 && origin.distance > 0;
 
         return {
             pointers: pointers.length,
             center,
-            deltaX: this._offset.x + (center.x - origin.center.x),
-            deltaY: this._offset.y + (center.y - origin.center.y),
-            scale,
-            rotation: this._offset.rotation + this._rotationAccum,
+            deltaX: center.x - origin.center.x,
+            deltaY: center.y - origin.center.y,
+            scale: pinching ? spanOf(pointers).distance / origin.distance : 1,
+            rotation: this._rotationAccum,
             target: this._target,
             srcEvent
         };
@@ -270,10 +265,14 @@ export default class GestureRecognizer {
         this.element.removeEventListener('pointermove', this._handleMove);
         this.element.removeEventListener('pointerup', this._handleUp);
         this.element.removeEventListener('pointercancel', this._handleUp);
+        this.element.removeEventListener('lostpointercapture', this._handleUp);
+
+        this._pointers.forEach((_, pointerId) => this._releaseCapture(pointerId));
 
         this.element.style.touchAction = this._previousTouchAction;
 
         this._pointers.clear();
         this._origin = null;
+        this._target = null;
     }
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import Transformer from '../src/transformer';
 import { bind } from '../src/extensions/bind';
+import { interactive } from '../src/extensions/interactive';
 import { el, cleanup } from './helpers';
 
 afterEach(cleanup);
@@ -24,11 +25,20 @@ describe('destroy', () => {
         expect(node.transformer).toBe(second);
     });
 
-    it('removes every expando it set (B1, B3)', () => {
+    // Built with interactive(), not `new Transformer()`: the render-layer expandos are
+    // set by the extension, so constructing directly would leave five of the six
+    // assertions below trivially true and the test would pass even if destroy() removed
+    // nothing but `transformer`.
+    it('removes every expando it set (B1, B3)', async () => {
         const node = el(null);
-        const transformer = new Transformer(node);
+        const transformer = await interactive(node);
 
+        // Guard the premise.
         expect(node.transformer).toBe(transformer);
+        expect(node.renderTransform).toBeDefined();
+        expect(node.scaleTransform).toBeDefined();
+        expect(node.rotateTransform).toBeDefined();
+        expect(node.translateTransform).toBeDefined();
 
         transformer.destroy();
 
@@ -38,6 +48,40 @@ describe('destroy', () => {
         expect(node.rotateTransform).toBeUndefined();
         expect(node.translateTransform).toBeUndefined();
         expect(node.transformerBinding).toBeUndefined();
+    });
+
+    // A queued frame dereferences this.element, which destroy() deletes. Destroying
+    // mid-gesture (a React/Vue unmount, or removing the node in a pointerup handler)
+    // used to throw "Cannot read properties of undefined (reading 'nodeType')".
+    it('does not throw from a frame queued before destroy', async () => {
+        const node = el(null);
+        const transformer = await interactive(node);
+
+        const errors = [];
+        const onError = (event) => errors.push(event.message || String(event.reason));
+        window.addEventListener('error', onError);
+        window.addEventListener('unhandledrejection', onError);
+
+        try {
+            node.dispatchEvent(new PointerEvent('pointerdown', {
+                pointerId: 1, clientX: 0, clientY: 0, button: 0, bubbles: true
+            }));
+            node.dispatchEvent(new PointerEvent('pointermove', {
+                pointerId: 1, clientX: 40, clientY: 0, bubbles: true
+            }));
+
+            // Frame is queued but has not run.
+            transformer.destroy();
+
+            await new Promise((resolve) => requestAnimationFrame(
+                () => requestAnimationFrame(resolve)
+            ));
+
+            expect(errors).toEqual([]);
+        } finally {
+            window.removeEventListener('error', onError);
+            window.removeEventListener('unhandledrejection', onError);
+        }
     });
 
     it('restores the styles it overwrote', () => {

@@ -8,9 +8,47 @@ While working on a zoomable drawing canvas for mobile and desktop use, I figured
 
 The documentation will be updated gradually. In the meantime try out the examples at https://raedle.github.io/transformer.js
 
+> **Note:** that published site is built from a 2018 commit and still describes the
+> Hammer.js-based API. Run `npm start` for examples matching this source.
+
+## Usage
+
+The library has **no runtime dependencies**. Gestures come from Pointer Events, so
+mouse, touch and pen all work without a gesture library.
+
+```js
+import { interactive } from 'transformer.js';
+
+const transformer = await interactive(document.querySelector('.object'), {
+    pan: true,
+    pinch: true,
+    rotate: true,
+    // Return falsy to veto the CSS write for a frame — this is how you constrain.
+    callback: (matrix) => Math.hypot(matrix.a, matrix.b) < 8,
+    enabled: true            // boolean, or a predicate called with the transformer
+});
+
+transformer.destroy();       // fully reversible: listeners, expandos and styles
+```
+
+Via the UMD build, everything hangs off a single global. Note that `window.Transformer`
+is the module **namespace**, so the class itself is `Transformer.Transformer`:
+
+```html
+<script src="transformer.umd.js"></script>
+<script>
+    Transformer.interactive(document.querySelector('.object'));
+    const t = new Transformer.Transformer(element);   // the class
+</script>
+```
+
+`hammerize` remains as a deprecated alias of `interactive`.
+
 # Development
 
-This is a [Node.js](https://nodejs.org/) project and requires Node.js version >= 18.
+This is a [Node.js](https://nodejs.org/) project. The toolchain requires Node.js
+`^20.19.0 || >=22.12.0` (Vite 8 and ESLint 10). The library itself has no runtime
+dependencies and runs in any browser with `DOMMatrix` and Pointer Events.
 
 * Clone project `git clone https://github.com/raedle/transformer.js.git`
 * Go to project root `cd transformer.js`

@@ -100,10 +100,15 @@ const interactive = (obj, options) => {
                 isValidTarget,
 
                 onStart: (gesture) => {
-                    // Re-latched on every pointer-set change, not just the first
-                    // pointer down: the pivot of a two-finger gesture is not the pivot
-                    // of a one-finger drag. The recognizer keeps delta/scale/rotation
-                    // continuous across the change, so nothing jumps.
+                    // A pending wheel commit must not land in the middle of this
+                    // gesture: it resets the render layer, including the pivots latched
+                    // just below, while the start values here stay stale.
+                    flushWheelCommit();
+
+                    // Re-latched on every pointer-set change, not just the first pointer
+                    // down: the pivot of a two-finger gesture is not the pivot of a
+                    // one-finger drag. The recognizer measures from this same instant,
+                    // so its values restart at zero and nothing jumps.
                     startTranslate = { x: translateTransform.x, y: translateTransform.y };
                     startScale = scaleTransform.x;
                     startAngle = rotateTransform.angle;
@@ -114,10 +119,6 @@ const interactive = (obj, options) => {
                     scaleTransform.centerPoint.y = pivot.y;
                     rotateTransform.centerPoint.x = pivot.x;
                     rotateTransform.centerPoint.y = pivot.y;
-
-                    // The gesture is measured from here on.
-                    gesture.deltaX = 0;
-                    gesture.deltaY = 0;
                 },
 
                 onMove: (gesture) => {
@@ -157,6 +158,26 @@ const interactive = (obj, options) => {
             // A wheel gesture has no end event, so commit once it has gone quiet.
             const WHEEL_COMMIT_DELAY = 150;
             let wheelCommitTimer = null;
+            let wheelPivot = null;
+
+            /**
+             * Commits any pending wheel change immediately.
+             *
+             * Called before a pointer gesture starts and before the wheel pivot moves.
+             * Left to its own timer, it would otherwise fire mid-gesture and reset the
+             * render layer -- including the pivots just latched in onStart -- while the
+             * consumer still held stale start values.
+             */
+            const flushWheelCommit = () => {
+                if (wheelCommitTimer === null) {
+                    return;
+                }
+
+                clearTimeout(wheelCommitTimer);
+                wheelCommitTimer = null;
+                wheelPivot = null;
+                transformer.complete();
+            };
 
             const scheduleWheelCommit = () => {
                 if (wheelCommitTimer !== null) {
@@ -164,6 +185,7 @@ const interactive = (obj, options) => {
                 }
                 wheelCommitTimer = setTimeout(() => {
                     wheelCommitTimer = null;
+                    wheelPivot = null;
                     transformer.complete();
                 }, WHEEL_COMMIT_DELAY);
             };
@@ -188,6 +210,20 @@ const interactive = (obj, options) => {
 
                 event.preventDefault();
                 event.stopPropagation();
+
+                // The render layer holds ONE scale conjugated by ONE centre point, so
+                // moving that centre re-pivots the whole accumulated scale rather than
+                // just the new increment. After 20 notches at one point, a single 0.02%
+                // notch at a new point moved the element 211px. Commit first, which
+                // folds the accumulated scale in at the OLD pivot and resets the render
+                // layer to identity, so the new pivot only governs what follows.
+                const nextPivot = `${event.clientX},${event.clientY}`;
+
+                if (wheelPivot !== null && wheelPivot !== nextPivot) {
+                    flushWheelCommit();
+                }
+
+                wheelPivot = nextPivot;
 
                 // Manipulation factor.
                 const manipulationFactor = Math.exp(normalizeWheel(event) * 0.02);
