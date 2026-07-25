@@ -129,3 +129,31 @@ describe('destroy', () => {
         expect(transformer._transforms).toBeUndefined();
     });
 });
+
+// Derived from closed PR #11, which refreshed a dynamic transform-origin. That does
+// not apply here — this design forces the origin rather than honouring it — but the
+// underlying risk is real: a stylesheet rule beating the inline value would silently
+// offset every pivot, undetected.
+describe('forced transform origin', () => {
+
+    it('wins over a competing stylesheet rule', () => {
+        const sheet = document.createElement('style');
+        sheet.textContent = '.origin-probe { transform-origin: 50% 50%; }';
+        document.head.appendChild(sheet);
+
+        const node = el(null);
+        node.className = 'origin-probe';
+        node.style.width = '100px';
+        node.style.height = '60px';
+
+        try {
+            const transformer = new Transformer(node);
+            expect(window.getComputedStyle(node).transformOrigin).toBe('0px 0px');
+            transformer.destroy();
+            // Restored: the stylesheet rule governs again once we let go.
+            expect(window.getComputedStyle(node).transformOrigin).toBe('50px 30px');
+        } finally {
+            document.head.removeChild(sheet);
+        }
+    });
+});

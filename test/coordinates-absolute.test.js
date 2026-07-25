@@ -83,20 +83,14 @@ describe('absolute coordinate conversion', () => {
         expect(delta.y).toBeCloseTo(-50, 3);
     });
 
-    // KNOWN LIMITATION (pre-existing, also present before this branch).
+    // These two used to fail. The conversion composed each level's CSS transform and
+    // then subtracted the bounding rect of the nearest ancestor WITHOUT a transformer,
+    // so any layout offset between those two points was invisible. Each level now
+    // carries its own recovered layout offset -- see Transformer#refreshLayout.
     //
-    // The conversion composes each level's CSS transform, then subtracts the bounding
-    // rect of the NEAREST ancestor without a transformer. Any static layout offset
-    // between those two points -- the element's own left/top, or a positioned plain
-    // element sitting between two transformers -- is never composed in.
-    //
-    // Every example uses left:0/top:0 containers, which is why this has gone unnoticed:
-    // the round-trip tests also cancel the error, since both directions make it equally.
-    //
-    // These are it.fails so the gap is tracked and will flag the moment it is closed.
-    // Fixing it means folding each level's offsetLeft/offsetTop (summed up the
-    // offsetParent chain to the next transformer) into the composition.
-    it.fails('accounts for a transformer element with explicit left/top', () => {
+    // They are ground-truth tests for a reason: the round-trip tests pass either way,
+    // because both directions made the same error and it cancelled.
+    it('accounts for a transformer element with explicit left/top', () => {
         const node = document.createElement('div');
         node.style.cssText =
             'position:absolute;left:30px;top:40px;width:50px;height:50px;transform:rotate(30deg)';
@@ -107,14 +101,14 @@ describe('absolute coordinate conversion', () => {
             const expected = groundTruth(node, 10, 5);
             const actual = transformer.fromLocalToGlobal(new DOMPoint(10, 5));
 
-            // Off by exactly hypot(30, 40) = 50px, the element's own offset.
+            // Was off by exactly hypot(30, 40) = 50px, the element's own offset.
             expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(0.5);
         } finally {
             document.body.removeChild(node);
         }
     });
 
-    it.fails('accounts for a positioned plain element between two transformers', () => {
+    it('accounts for a positioned plain element between two transformers', () => {
         const container = el(null);
         container.style.cssText = 'position:relative;width:600px;height:600px';
 
@@ -136,7 +130,7 @@ describe('absolute coordinate conversion', () => {
         const expected = groundTruth(child, 10, 20);
         const actual = childTransformer.fromLocalToGlobal(new DOMPoint(10, 20));
 
-        // Off by 200px: mid's offset is invisible to the composition.
+        // Was off by 200px: mid's offset was invisible to the composition.
         expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(0.5);
     });
 
