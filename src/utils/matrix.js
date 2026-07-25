@@ -492,14 +492,18 @@ export default class Matrix {
      * @memberOf Matrix
      */
     static from(element) {
-
         let rawTransform = "none";
 
-        if (element instanceof SVGElement) {
+        if (typeof SVGElement !== 'undefined' && element instanceof SVGElement) {
+            const transformList = element.transform && element.transform.baseVal;
+            const consolidatedTransform = transformList && transformList.consolidate();
+
+            if (consolidatedTransform) {
+                return Matrix.fromDOMMatrix(consolidatedTransform.matrix, false);
+            }
+
             rawTransform = element.getAttribute("transform");
 
-            // SAFARI does not return a proper transform with window.getComputedStyle for SVGElement.
-            // TODO This is a nasty workaround.
             if (!rawTransform || rawTransform === "") {
                 rawTransform = element.style.transform;
             }
@@ -507,57 +511,70 @@ export default class Matrix {
             rawTransform = window.getComputedStyle(element).transform;
         }
 
-        if (rawTransform === "" || rawTransform === "none") {
+        if (!rawTransform || rawTransform === "none") {
             return Matrix.identity(3);
-        } else {
-            const regEx = /([-+]?[\d\.]+)/g;
+        }
 
-            // console.log('rawTransform %o', rawTransform);
+        const is3D = rawTransform.trim().indexOf("matrix3d(") === 0;
+        const DOMMatrixType = window.DOMMatrixReadOnly || window.DOMMatrix;
 
-            if (rawTransform.indexOf("matrix3d") > -1) {
-                // throw new Error(`matrix3d transformation not yet supported`);
-
-                // https://developer.mozilla.org/en-US/docs/Web/CSS/transform-function/matrix3d
-                const a1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const a2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const a3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const a4 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b4 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c4 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d4 = parseFloat(regEx.exec(rawTransform)[0]);
-
-                return new Matrix([
-                    [a1, a2, a3, a4],
-                    [b1, b2, b3, b4],
-                    [c1, c2, c3, c4],
-                    [d1, d2, d3, d4]
-                ]);
-            } else {
-
-                // https://developer.mozilla.org/en-US/docs/Web/CSS/transform-function/matrix
-                const a = parseFloat(regEx.exec(rawTransform)[0]);
-                const b = parseFloat(regEx.exec(rawTransform)[0]);
-                const c = parseFloat(regEx.exec(rawTransform)[0]);
-                const d = parseFloat(regEx.exec(rawTransform)[0]);
-                const tx = parseFloat(regEx.exec(rawTransform)[0]);
-                const ty = parseFloat(regEx.exec(rawTransform)[0]);
-
-                return new Matrix([
-                    [a, c, tx],
-                    [b, d, ty],
-                    [0, 0, 1]
-                ]);
+        if (DOMMatrixType) {
+            try {
+                return Matrix.fromDOMMatrix(new DOMMatrixType(rawTransform), is3D);
+            } catch (error) {
+                throw new Error(`cannot parse CSS transform: ${rawTransform}`);
             }
         }
+
+        return Matrix.fromCssMatrix(rawTransform);
+    }
+
+    static fromDOMMatrix(matrix, force3D = false) {
+        if (!force3D && matrix.is2D !== false) {
+            return new Matrix([
+                [matrix.a, matrix.c, matrix.e],
+                [matrix.b, matrix.d, matrix.f],
+                [0, 0, 1]
+            ]);
+        }
+
+        return new Matrix([
+            [matrix.m11, matrix.m21, matrix.m31, matrix.m41],
+            [matrix.m12, matrix.m22, matrix.m32, matrix.m42],
+            [matrix.m13, matrix.m23, matrix.m33, matrix.m43],
+            [matrix.m14, matrix.m24, matrix.m34, matrix.m44]
+        ]);
+    }
+
+    static fromCssMatrix(rawTransform) {
+        const match = /^(matrix|matrix3d)\((.*)\)$/.exec(rawTransform.trim());
+
+        if (!match) {
+            throw new Error(`cannot parse CSS transform: ${rawTransform}`);
+        }
+
+        const values = match[2].trim().split(/[\s,]+/).map(value => Number(value));
+        const expectedValues = match[1] === 'matrix3d' ? 16 : 6;
+
+        if (values.length !== expectedValues || values.some(value => !Number.isFinite(value))) {
+            throw new Error(`cannot parse CSS transform: ${rawTransform}`);
+        }
+
+        if (expectedValues === 6) {
+            const [a, b, c, d, tx, ty] = values;
+            return new Matrix([
+                [a, c, tx],
+                [b, d, ty],
+                [0, 0, 1]
+            ]);
+        }
+
+        return new Matrix([
+            [values[0], values[4], values[8], values[12]],
+            [values[1], values[5], values[9], values[13]],
+            [values[2], values[6], values[10], values[14]],
+            [values[3], values[7], values[11], values[15]]
+        ]);
     }
 
     /**

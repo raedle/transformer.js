@@ -51,6 +51,10 @@ export default class Transformer {
 
         let matrix = this.getTransformMatrix();
 
+        if (matrix.rows !== 3 || matrix.columns !== 3) {
+            throw new Error(`Transformer supports 2D transforms only`);
+        }
+
         this._scaleTransform = ScaleTransform.from(matrix);
         this._rotateTransform = RotateTransform.from(matrix);
         this._translateTransform = TranslateTransform.from(matrix);

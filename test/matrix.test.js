@@ -46,3 +46,35 @@ test('transform groups apply and unapply their transforms', () => {
 
     assert.deepEqual(matrixValues(matrix), matrixValues(api.Matrix.identity(3)));
 });
+
+test('matrix3d values are parsed without treating the function name as data', () => {
+    const { api, window } = createBrowserEnvironment();
+    window.getComputedStyle = () => ({
+        transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 30, 1)'
+    });
+
+    const matrix = api.Matrix.from({ nodeType: 1 });
+
+    assert.deepEqual(matrixValues(matrix), [
+        [1, 0, 0, 10],
+        [0, 1, 0, 20],
+        [0, 0, 1, 30],
+        [0, 0, 0, 1]
+    ]);
+    assert.equal(matrix.toCss(false), window.getComputedStyle().transform);
+});
+
+test('CSS matrix fallback accepts scientific notation', () => {
+    const { api, window } = createBrowserEnvironment();
+    window.getComputedStyle = () => ({
+        transform: 'matrix(1, 0, 0, 1, 1e-7, -2e-7)'
+    });
+
+    const matrix = api.Matrix.from({ nodeType: 1 });
+
+    assert.deepEqual(matrixValues(matrix), [
+        [1, 0, 1e-7],
+        [0, 1, -2e-7],
+        [0, 0, 1]
+    ]);
+});
