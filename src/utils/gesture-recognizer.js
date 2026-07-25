@@ -1,0 +1,279 @@
+/**
+ * A minimal multi-touch gesture recognizer built on Pointer Events.
+ *
+ * This replaces the Hammer.js dependency. Pointer Events unify mouse, touch and pen
+ * behind one API, so pan/pinch/rotate need no per-input-type handling, and pointer
+ * capture keeps a gesture tracking after the pointer leaves the element -- which is
+ * what previously required listeners on window.
+ *
+ * The recognizer emits three callbacks, each receiving a single gesture object:
+ *
+ *   { pointers, center, deltaX, deltaY, scale, rotation, target, srcEvent }
+ *
+ * - `deltaX`/`deltaY` are cumulative from the gesture start, in client pixels.
+ * - `scale` is 1 at the start; `rotation` is 0 at the start, in degrees.
+ * - All three stay CONTINUOUS when fingers are added or removed mid-gesture: the
+ *   measurement is re-based and the accumulated value folded forward, so an element
+ *   never jumps when a second finger lands.
+ * - `onStart` fires again whenever the pointer set changes, so consumers can re-latch
+ *   a pivot (the centre of a two-finger gesture is not the centre of a one-finger
+ *   drag) without the values themselves discontinuing.
+ *
+ * @class GestureRecognizer
+ */
+
+const RAD_TO_DEG = 180 / Math.PI;
+
+/**
+ * Wraps an angle difference into (-180, 180].
+ *
+ * atan2 jumps at the +/-180 boundary. Differences are accumulated incrementally and
+ * each one normalized, so rotation past a full turn keeps growing rather than wrapping.
+ */
+function normalizeAngle(degrees) {
+    let angle = degrees % 360;
+    if (angle > 180) {
+        angle -= 360;
+    }
+    if (angle <= -180) {
+        angle += 360;
+    }
+    return angle;
+}
+
+function centerOf(pointers) {
+    let x = 0;
+    let y = 0;
+
+    pointers.forEach((pointer) => {
+        x += pointer.x;
+        y += pointer.y;
+    });
+
+    return { x: x / pointers.length, y: y / pointers.length };
+}
+
+/**
+ * Distance and angle between the first two pointers. Meaningless for fewer than two,
+ * which callers guard for.
+ */
+function spanOf(pointers) {
+    const dx = pointers[1].x - pointers[0].x;
+    const dy = pointers[1].y - pointers[0].y;
+
+    return {
+        distance: Math.hypot(dx, dy),
+        angle: Math.atan2(dy, dx) * RAD_TO_DEG
+    };
+}
+
+export default class GestureRecognizer {
+
+    /**
+     * @param {Element} element The element to recognize gestures on.
+     * @param {Object} options
+     * @param {Function} options.onStart Called when a gesture starts, and again
+     * whenever the pointer set changes.
+     * @param {Function} options.onMove Called on every pointer move.
+     * @param {Function} options.onEnd Called when the last pointer is released.
+     * @param {Function} options.isValidTarget Optional predicate on the pointerdown
+     * event. Returning false ignores that pointer entirely.
+     */
+    constructor(element, options = {}) {
+        this.element = element;
+        this._onStart = options.onStart || (() => {});
+        this._onMove = options.onMove || (() => {});
+        this._onEnd = options.onEnd || (() => {});
+        this._isValidTarget = options.isValidTarget || (() => true);
+
+        // pointerId -> {x, y}. Insertion order matters: spanOf uses the first two.
+        this._pointers = new Map();
+        this._origin = null;
+        this._target = null;
+
+        this._offset = { x: 0, y: 0, scale: 1, rotation: 0 };
+        this._lastAngle = 0;
+        this._rotationAccum = 0;
+
+        this._handleDown = this._handleDown.bind(this);
+        this._handleMove = this._handleMove.bind(this);
+        this._handleUp = this._handleUp.bind(this);
+
+        element.addEventListener('pointerdown', this._handleDown);
+        element.addEventListener('pointermove', this._handleMove);
+        element.addEventListener('pointerup', this._handleUp);
+        element.addEventListener('pointercancel', this._handleUp);
+
+        // Without this the browser claims touch gestures for scrolling and zooming
+        // before they ever reach us.
+        this._previousTouchAction = element.style.touchAction;
+        element.style.touchAction = 'none';
+    }
+
+    /**
+     * Number of pointers currently down on this element.
+     */
+    get pointerCount() {
+        return this._pointers.size;
+    }
+
+    _handleDown(event) {
+        if (!this._isValidTarget(event)) {
+            return;
+        }
+
+        // Keep the gesture from also reaching an ancestor transformable.
+        event.stopPropagation();
+
+        // Capture so moves and the release still arrive here once the pointer leaves
+        // the element. This is what removes the need for window-level listeners.
+        if (this.element.setPointerCapture) {
+            try {
+                this.element.setPointerCapture(event.pointerId);
+            } catch {
+                // Capture is best-effort; a stale pointerId simply means no capture.
+            }
+        }
+
+        if (this._pointers.size === 0) {
+            this._target = event.target;
+            this._offset = { x: 0, y: 0, scale: 1, rotation: 0 };
+            this._rotationAccum = 0;
+        } else {
+            // Fold BEFORE adding, while the origin still matches the current set.
+            this._foldOffset();
+        }
+
+        this._pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+        this._snapshotOrigin();
+        this._onStart(this._measure(event));
+    }
+
+    _handleMove(event) {
+        if (!this._pointers.has(event.pointerId)) {
+            return;
+        }
+
+        this._pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+        const pointers = [...this._pointers.values()];
+
+        // Accumulate rotation incrementally so it survives passing +/-180 degrees.
+        if (pointers.length >= 2) {
+            const { angle } = spanOf(pointers);
+            this._rotationAccum += normalizeAngle(angle - this._lastAngle);
+            this._lastAngle = angle;
+        }
+
+        this._onMove(this._measure(event));
+    }
+
+    _handleUp(event) {
+        if (!this._pointers.has(event.pointerId)) {
+            return;
+        }
+
+        // Measure while the pointer is still counted, so the final gesture reflects
+        // where the interaction actually ended. This is also the fold for the
+        // pointers-remain case below, and must happen before the delete.
+        const gesture = this._measure(event);
+        this._foldOffset();
+
+        this._pointers.delete(event.pointerId);
+
+        if (this._pointers.size === 0) {
+            this._origin = null;
+            this._onEnd(gesture);
+            return;
+        }
+
+        // Fingers remain: re-snapshot against what is still down, so the values do not
+        // jump, then let the consumer re-latch its pivot.
+        this._snapshotOrigin();
+        this._onStart(this._measure(event));
+    }
+
+    /**
+     * Folds the measurement so far into the accumulated offset.
+     *
+     * MUST be called BEFORE the pointer set changes. Measuring a new set against the
+     * old origin reports the jump caused by the change itself -- landing a second
+     * finger moves the centre, which would otherwise register as a large pan.
+     */
+    _foldOffset() {
+        if (!this._origin) {
+            return;
+        }
+
+        const current = this._measure();
+
+        this._offset = {
+            x: current.deltaX,
+            y: current.deltaY,
+            scale: current.scale,
+            rotation: current.rotation
+        };
+    }
+
+    /**
+     * Re-snapshots the origin from the pointers that are down now.
+     *
+     * Called AFTER the pointer set changes, so subsequent measurements are relative to
+     * the new arrangement and start from zero.
+     */
+    _snapshotOrigin() {
+        const pointers = [...this._pointers.values()];
+        const span = pointers.length >= 2 ? spanOf(pointers) : { distance: 0, angle: 0 };
+
+        this._origin = {
+            center: centerOf(pointers),
+            distance: span.distance,
+            count: pointers.length
+        };
+
+        this._lastAngle = span.angle;
+        this._rotationAccum = 0;
+    }
+
+    _measure(srcEvent) {
+        const pointers = [...this._pointers.values()];
+        const origin = this._origin;
+        const center = centerOf(pointers);
+
+        let scale = this._offset.scale;
+
+        // Scale needs two pointers both now and at the origin to mean anything.
+        if (pointers.length >= 2 && origin.count >= 2 && origin.distance > 0) {
+            scale = this._offset.scale * (spanOf(pointers).distance / origin.distance);
+        }
+
+        return {
+            pointers: pointers.length,
+            center,
+            deltaX: this._offset.x + (center.x - origin.center.x),
+            deltaY: this._offset.y + (center.y - origin.center.y),
+            scale,
+            rotation: this._offset.rotation + this._rotationAccum,
+            target: this._target,
+            srcEvent
+        };
+    }
+
+    /**
+     * Detaches every listener and restores the touch-action this element had.
+     *
+     * @memberOf GestureRecognizer
+     */
+    destroy() {
+        this.element.removeEventListener('pointerdown', this._handleDown);
+        this.element.removeEventListener('pointermove', this._handleMove);
+        this.element.removeEventListener('pointerup', this._handleUp);
+        this.element.removeEventListener('pointercancel', this._handleUp);
+
+        this.element.style.touchAction = this._previousTouchAction;
+
+        this._pointers.clear();
+        this._origin = null;
+    }
+}

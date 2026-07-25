@@ -12,8 +12,7 @@ const here = fileURLToPath(new URL('.', import.meta.url));
  * released script tag has always provided; the ES build is what bundlers resolve
  * through the `module` field.
  *
- * hammerjs stays external: the extension reads window.Hammer, and consumers who do
- * not use hammerize() should not have to ship it.
+ * There are no externals: the library has no runtime dependencies.
  */
 export default defineConfig({
     define: {
@@ -28,12 +27,6 @@ export default defineConfig({
             name: 'Transformer',
             formats: ['es', 'umd'],
             fileName: (format) => (format === 'umd' ? 'transformer.umd.js' : 'transformer.mjs')
-        },
-        rollupOptions: {
-            external: ['hammerjs'],
-            output: {
-                globals: { hammerjs: 'Hammer' }
-            }
         }
     }
 });

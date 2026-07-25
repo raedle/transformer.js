@@ -20,7 +20,7 @@ export default class Transformer {
      * @const {string}
      */
     static get version() {
-        // Substituted at build time by webpack's DefinePlugin. The fallback keeps this
+        // Substituted at build time by Vite's `define`. The fallback keeps this
         // working when the source is consumed directly as ESM (tests, bundlers).
         return typeof PKG_VERSION !== 'undefined' ? PKG_VERSION : 'dev';
     };
@@ -529,7 +529,7 @@ export default class Transformer {
     /**
      * Unbinds this transformer from its element and releases everything it holds.
      *
-     * After this the element can be passed to bind()/hammerize() again and will get a
+     * After this the element can be passed to bind()/interactive() again and will get a
      * fresh instance. Previously destroy() dropped only its own four fields, leaving
      * element.transformer in place — so bind() short-circuited on it and handed back
      * the destroyed instance forever.

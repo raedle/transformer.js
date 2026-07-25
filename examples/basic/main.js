@@ -5,7 +5,7 @@ import { bind, TransformGroup, ScaleTransform, RotateTransform, TranslateTransfo
 /**
  * Basic example.
  *
- * The only example that does not use Hammer.js: it drives a transformer directly
+ * The lowest-level example: it drives a transformer directly
  * from mouse events, which is the smallest illustration of how the two transform
  * layers fit together.
  *

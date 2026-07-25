@@ -1,11 +1,11 @@
 import '../assets/style.css';
 import './style.css';
-import { hammerize } from '../../src/index';
+import { interactive } from '../../src/index';
 
 /**
  * Custom example.
  *
- * Shows the options hammerize() accepts rather than re-implementing it. This file
+ * Shows the options interactive() accepts rather than re-implementing it. This file
  * used to be a byte-identical copy of examples/index/main.js -- a hand-rolled
  * duplicate of the whole extension, which meant every fix had to be made in four
  * places.
@@ -24,7 +24,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // make all objects interactive
     Array.prototype.forEach.call(objects, (obj) => {
 
-        hammerize(obj, {
+        interactive(obj, {
 
             debug: true,
 

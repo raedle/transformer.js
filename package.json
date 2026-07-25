@@ -41,7 +41,7 @@
     "transformation"
   ],
   "author": "Roman Radle",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/raedle/transformer.js/issues"
   },
@@ -53,17 +53,8 @@
     "eslint": "^10.8.0",
     "gh-pages": "^6.3.0",
     "globals": "^17.7.0",
-    "hammerjs": "^2.0.8",
     "playwright": "^1.62.0",
     "vite": "^8.1.5",
     "vitest": "^4.1.10"
-  },
-  "peerDependencies": {
-    "hammerjs": "^2.0.8"
-  },
-  "peerDependenciesMeta": {
-    "hammerjs": {
-      "optional": true
-    }
   }
 }

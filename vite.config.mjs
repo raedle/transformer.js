@@ -22,7 +22,7 @@ export default defineConfig({
                 index: resolve(here, 'examples/index.html'),
                 basic: resolve(here, 'examples/basic/index.html'),
                 custom: resolve(here, 'examples/custom/index.html'),
-                hammerjs: resolve(here, 'examples/hammerjs/index.html'),
+                touch: resolve(here, 'examples/touch/index.html'),
                 nested: resolve(here, 'examples/nested/index.html')
             }
         }

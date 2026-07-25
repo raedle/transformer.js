@@ -14,9 +14,7 @@ export default [
             globals: {
                 ...globals.browser,
                 // Substituted at build time; see vite.lib.config.mjs.
-                PKG_VERSION: 'readonly',
-                // Provided by the Hammer.js script tag in the example pages.
-                Hammer: 'readonly'
+                PKG_VERSION: 'readonly'
             }
         },
         rules: {
