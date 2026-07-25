@@ -58,13 +58,30 @@ function createBrowserEnvironment(overrides = {}) {
 }
 
 function createElement(parentElement = null) {
+    const eventListeners = new Map();
+
     return {
+        addEventListener(type, listener) {
+            const listeners = eventListeners.get(type) || [];
+            listeners.push(listener);
+            eventListeners.set(type, listeners);
+        },
+        dispatchEvent(event) {
+            (eventListeners.get(event.type) || []).slice().forEach(listener => listener(event));
+        },
+        eventListenerCount(type) {
+            return (eventListeners.get(type) || []).length;
+        },
         firstElementChild: null,
         getBoundingClientRect: () => ({ left: 0, top: 0 }),
         insertBefore() {},
         nodeType: 1,
         parentElement,
         querySelector: () => null,
+        removeEventListener(type, listener) {
+            const listeners = eventListeners.get(type) || [];
+            eventListeners.set(type, listeners.filter(candidate => candidate !== listener));
+        },
         style: {}
     };
 }

@@ -40,7 +40,9 @@ module.exports = {
             }
         ]
     },
-    externals: ['hammerjs'],
+    externals: {
+        hammerjs: 'Hammer'
+    },
     plugins: [
         new CleanWebpackPlugin('dist')
     ],

@@ -1,0 +1,135 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+const {
+    createBrowserEnvironment,
+    createElement
+} = require('./helpers/browser-environment');
+
+function createHammer() {
+    class Recognizer {
+        recognizeWith() {
+            return this;
+        }
+    }
+
+    class Manager {
+        constructor(element) {
+            this.element = element;
+            this.handlers = new Map();
+            this.recognizers = [];
+            this.destroyed = false;
+            Manager.instances.push(this);
+        }
+
+        add(recognizer) {
+            this.recognizers.push(recognizer);
+            return recognizer;
+        }
+
+        on(types, handler) {
+            types.split(' ').forEach(type => {
+                const handlers = this.handlers.get(type) || [];
+                handlers.push(handler);
+                this.handlers.set(type, handlers);
+            });
+        }
+
+        emit(type, event) {
+            (this.handlers.get(type) || []).forEach(handler => handler(Object.assign({
+                type,
+                target: this.element
+            }, event)));
+        }
+
+        destroy() {
+            this.destroyed = true;
+            this.handlers.clear();
+        }
+    }
+    Manager.instances = [];
+
+    return {
+        Manager,
+        Pan: Recognizer,
+        Pinch: Recognizer,
+        Rotate: Recognizer
+    };
+}
+
+async function finishHammerize(binding, animationFrames) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    animationFrames.shift()();
+    return binding;
+}
+
+test('hammerize is single-instance and removes all integration state', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+    const transformer = await finishHammerize(api.hammerize(element), animationFrames);
+    const repeated = await api.hammerize(element);
+
+    assert.equal(repeated, transformer);
+    assert.equal(Hammer.Manager.instances.length, 1);
+    assert.equal(element.eventListenerCount('wheel'), 1);
+
+    transformer.destroy();
+    transformer.destroy();
+
+    assert.equal(Hammer.Manager.instances[0].destroyed, true);
+    assert.equal(element.eventListenerCount('wheel'), 0);
+    assert.equal(element.transformer, undefined);
+    assert.equal(element.renderTransform, undefined);
+    assert.equal(element.scaleTransform, undefined);
+});
+
+test('wheel input uses standard events and respects scale bounds', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+    await finishHammerize(api.hammerize(element, {
+        minScale: 0.5,
+        maxScale: 2
+    }), animationFrames);
+    let prevented = false;
+
+    element.dispatchEvent({
+        type: 'wheel',
+        target: element,
+        ctrlKey: false,
+        clientX: 0,
+        clientY: 0,
+        deltaMode: 0,
+        deltaY: 100000,
+        preventDefault: () => { prevented = true; },
+        stopPropagation() {}
+    });
+
+    assert.equal(prevented, true);
+    assert.equal(element.scaleTransform.x, 0.5);
+    assert.equal(element.scaleTransform.y, 0.5);
+    animationFrames.shift()();
+    element.transformer.destroy();
+});
+
+test('gesture handlers ignore events owned by nested transformers', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const parent = createElement(createElement());
+    const child = createElement(parent);
+    const parentTransformer = await finishHammerize(api.hammerize(parent), animationFrames);
+    await finishHammerize(api.hammerize(child), animationFrames);
+    const manager = parentTransformer._hammerIntegration.hammerManager;
+
+    manager.emit('panmove', {
+        target: child,
+        deltaX: 100,
+        deltaY: 100
+    });
+
+    assert.equal(parent.translateTransform.x, 0);
+    assert.equal(parent.translateTransform.y, 0);
+    parentTransformer.destroy();
+    child.transformer.destroy();
+});
