@@ -2,9 +2,12 @@ const { merge } = require('webpack-merge');
 const common = require('./webpack.common.js');
 
 module.exports = merge(common, {
-    mode: 'development',
+    mode: 'production',
     entry: {
         transformer: './src/index.js'
+    },
+    optimization: {
+        minimize: false
     },
     output: {
         clean: true,
