@@ -262,6 +262,35 @@ test('binding preserves layout styles and accounts for transform origin', async 
     assert.equal(scaledPoint.y, 20);
 });
 
+test('coordinate conversion refreshes a dynamic transform origin', async () => {
+    let transformOrigin = '10px 20px';
+    const { animationFrames, api } = createBrowserEnvironment({
+        getComputedStyle: () => ({
+            transform: 'matrix(2, 0, 0, 2, 0, 0)',
+            transformOrigin
+        })
+    });
+    const element = createElement(createElement());
+    element.offsetWidth = 100;
+    element.offsetHeight = 100;
+    element.getBoundingClientRect = () => ({
+        left: -10,
+        top: -20,
+        width: 200,
+        height: 200
+    });
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+
+    transformOrigin = '30px 40px';
+    const fixedPoint = transformer.fromLocalToGlobal(new api.Point(30, 40));
+    const renderPoint = transformer.fromGlobalToRender(fixedPoint);
+
+    assert.equal(fixedPoint.x, 30);
+    assert.equal(fixedPoint.y, 40);
+    assert.equal(renderPoint.x, 0);
+    assert.equal(renderPoint.y, 0);
+});
+
 test('render coordinates compensate for the CSS transform origin', async () => {
     const { animationFrames, api } = createBrowserEnvironment({
         getComputedStyle: () => ({

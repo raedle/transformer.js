@@ -112,6 +112,11 @@ export default class Transformer {
         );
     }
 
+    refreshTransformOrigin() {
+        this._transformOrigin = this.getTransformOrigin();
+        return this._transformOrigin;
+    }
+
     /**
      * Moves individual transform properties into the managed transform matrix.
      */
@@ -239,6 +244,7 @@ export default class Transformer {
      * Returns the local matrix with the CSS transform origin applied.
      */
     getVisualTransformMatrix(includeRenderTransform = true) {
+        this.refreshTransformOrigin();
         const transform = new MatrixTransform(
             this.getLocalTransformMatrix(includeRenderTransform)
         );
