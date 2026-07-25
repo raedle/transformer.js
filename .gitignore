@@ -59,3 +59,7 @@ typings/
 
 # Webpack dist Directory
 dist
+
+# Vitest browser-mode artifacts (failure screenshots)
+.vitest-attachments
+test/__screenshots__

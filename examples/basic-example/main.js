@@ -108,7 +108,10 @@ document.addEventListener("DOMContentLoaded", function (event) {
                 if (!isValidEvent(event)) return;
                 event.stopPropagation();
 
-                if (event.isFinal) {
+                // A native MouseEvent has no Hammer `isFinal` property (it is always
+                // undefined here, so this never committed). The mouseup itself ends the
+                // drag, so commit whenever one was actually in progress.
+                if (mouseDown) {
                     transformer.complete();
                 }
 

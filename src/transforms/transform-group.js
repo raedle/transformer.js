@@ -67,13 +67,16 @@ export default class TransformGroup extends Transform {
             throw new Error(`transform needs to be of type ${Transform.name}`);
         }
 
+        // Transforms are stored as {inverse, transform} wrappers, so the entry has to
+        // be located by its transform property rather than by identity on the array.
+        const idx = this.transforms.findIndex((entry) => entry.transform === transform);
+
         // Check if transform is part of transform group.
-        if (!this.transforms.contains(transform)) {
+        if (idx === -1) {
             throw new Error(`transform is not part of this transform group`);
         }
 
         // Remove transform from transform group.
-        const idx = this.transforms.indexOf(transform);
         this.transforms.splice(idx, 1);
     }
 

@@ -148,13 +148,19 @@ export default class Transformer {
      */
     updateElement() {
 
-        return new Promise((resolve, reject) => {
+        // An update is already scheduled for the next frame. Hand back that same
+        // promise rather than a new one that never settles — callers (bind, and every
+        // gesture handler via reapplyTransforms) await this, so dropping it on the
+        // floor would hang them forever. The frame reads elementMatrix when it runs,
+        // so coalesced callers all resolve with the latest matrix.
+        if (this.updateInProgress) {
+            return this._pendingUpdate;
+        }
 
-            if (this.updateInProgress) {
-                // reject(`update already in progress`);
-                // resolve(this.elementMatrix);
-                return;
-            }
+        // Set before scheduling, so a call made later in this same tick is coalesced.
+        this.updateInProgress = true;
+
+        this._pendingUpdate = new Promise((resolve) => {
 
             window.requestAnimationFrame(() => {
 
@@ -172,12 +178,13 @@ export default class Transformer {
                 }
 
                 this.updateInProgress = false;
+                this._pendingUpdate = null;
 
                 resolve(this.elementMatrix);
             });
-
-            this.updateInProgress = true;
         });
+
+        return this._pendingUpdate;
     }
 
     /**
@@ -301,7 +308,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     unapplyFromGlobalTransform(m, type = null) {
-        const allTransformers = this.getTransformHierarchy();
+        // getTransformHierarchy returns root-first. Each step pre-multiplies, so
+        // iterating root-first here would build leaf*...*root — while the inverse of
+        // applyToGlobalTransform (which builds leaf^-1*...*root^-1) requires
+        // root*...*leaf. Walk leaf-to-root so the two are true inverses.
+        const allTransformers = this.getTransformHierarchy().slice().reverse();
 
         allTransformers.forEach(({
           transformer,
