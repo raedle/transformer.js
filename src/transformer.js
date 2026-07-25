@@ -49,6 +49,12 @@ export default class Transformer {
         this.callback = callback;
         this.updateInProgress = false;
 
+        // Remember what we are about to overwrite, so destroy() can put it back.
+        this._previousStyle = {
+            position: element.style.position,
+            transformOrigin: element.style.transformOrigin
+        };
+
         // Set once here rather than on every frame in setCssTransform. Transforms are
         // composed around the element's origin, so the origin has to sit at (0,0,0).
         this.element.style.position = "absolute";
@@ -86,6 +92,10 @@ export default class Transformer {
 
                 // append debug element as first child of element
                 element.insertBefore(visualTransformOrigin, element.firstElementChild);
+
+                // Only tracked when we created it, so destroy() never removes a node
+                // that was already in the consumer's markup.
+                this._debugElement = visualTransformOrigin;
             }
         }
     }
@@ -498,14 +508,52 @@ export default class Transformer {
     }
 
     /**
-     * tbd.
-     * 
+     * Unbinds this transformer from its element and releases everything it holds.
+     *
+     * After this the element can be passed to bind()/hammerize() again and will get a
+     * fresh instance. Previously destroy() dropped only its own four fields, leaving
+     * element.transformer in place — so bind() short-circuited on it and handed back
+     * the destroyed instance forever.
+     *
+     * The element's current `transform` is deliberately left alone: it represents
+     * where the user actually put the element. Only the styles this class imposed
+     * (position, transform-origin) are restored.
+     *
      * @memberOf Transformer
      */
     destroy() {
+        const element = this.element;
+
+        if (element) {
+            // Remove the debug node, but only if this instance created it.
+            if (this._debugElement && this._debugElement.parentElement === element) {
+                element.removeChild(this._debugElement);
+            }
+
+            if (this._previousStyle) {
+                element.style.position = this._previousStyle.position;
+                element.style.transformOrigin = this._previousStyle.transformOrigin;
+            }
+
+            // Drop every expando. These are what create the element <-> instance
+            // reference cycle, and what made re-binding impossible.
+            delete element.transformer;
+            delete element.transformerBinding;
+            delete element.renderTransform;
+            delete element.scaleTransform;
+            delete element.rotateTransform;
+            delete element.translateTransform;
+        }
+
+        delete this._debugElement;
+        delete this._previousStyle;
+        delete this._skewTransform;
         delete this._scaleTransform;
         delete this._rotateTransform;
         delete this._translateTransform;
         delete this._transforms;
+        delete this._pendingUpdate;
+        delete this.callback;
+        delete this.element;
     }
 }

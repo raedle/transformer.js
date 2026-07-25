@@ -27,9 +27,16 @@ const hammerize = (obj, options) => {
 
             const hammerManager = new Hammer.Manager(obj);
 
+            // Assigned further down, once the wheel handler exists. Tearing these down
+            // matters: their closures retain the transformer, the element and every
+            // transform, so leaving them attached kept the whole graph alive and made
+            // destroy() a no-op for memory purposes.
+            let removeListeners = () => {};
+
             // override destroy function to also destroy hammer manager
             const _destroy = transformer.destroy;
             transformer.destroy = function () {
+                removeListeners();
                 hammerManager.destroy();
                 _destroy.call(this);
             };
@@ -153,12 +160,13 @@ const hammerize = (obj, options) => {
                     return;
                 }
 
-                // correct angle offset
-                event.rotation -= angleOffset;
+                // Correct angle offset. Kept local rather than written back onto the
+                // Hammer event, which is shared with any other handler for this gesture.
+                const rotation = event.rotation - angleOffset;
 
-                const deltaAngle = (rotateTransform.angle - prevAngle) + event.rotation;
+                const deltaAngle = (rotateTransform.angle - prevAngle) + rotation;
 
-                prevAngle = event.rotation;
+                prevAngle = rotation;
 
                 rotateTransform.set(deltaAngle);
                 transformer.reapplyTransforms();
@@ -189,42 +197,58 @@ const hammerize = (obj, options) => {
                 transformer.reapplyTransforms();
             });
 
-            let mouseWheelManipulated = false;
+            // A wheel gesture has no end event, so commit once it has gone quiet.
+            const WHEEL_COMMIT_DELAY = 150;
+            let wheelCommitTimer = null;
 
-            // This is a workaround to complete last transform started by a mousewheel interaction.
-            obj.addEventListener("mousemove", () => {
-
-                if (mouseWheelManipulated) {
-                    transformer.complete();
-                    mouseWheelManipulated = false;
+            const scheduleWheelCommit = () => {
+                if (wheelCommitTimer !== null) {
+                    clearTimeout(wheelCommitTimer);
                 }
-            });
+                wheelCommitTimer = setTimeout(() => {
+                    wheelCommitTimer = null;
+                    transformer.complete();
+                }, WHEEL_COMMIT_DELAY);
+            };
 
-            // Also allow object manipulation using mousewheel interaction. Hold down the ctrl key to
-            // scale an element and hold down the alt/option key to rotate an element.
-            obj.addEventListener("mousewheel", (event) => {
+            /**
+             * Normalizes a wheel event to roughly +/-1 per notch.
+             *
+             * The old code read event.wheelDelta, which is non-standard and absent in
+             * Firefox, so the wheel path silently did nothing there.
+             */
+            const normalizeWheel = (event) => {
+                // deltaMode: 0 = pixels, 1 = lines, 2 = pages.
+                const perUnit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1;
+
+                // Negated so scrolling up zooms in, matching the old wheelDelta sign.
+                return -(event.deltaY * perUnit) / 120;
+            };
+
+            // Also allow object manipulation using wheel interaction. Hold down the
+            // alt/option key to rotate an element; otherwise the wheel scales it.
+            //
+            // Rotation is bound to alt rather than ctrl on purpose: browsers set
+            // ctrlKey on a trackpad pinch, so binding rotate to ctrl (as this used to,
+            // contradicting its own comment) turned every pinch-to-zoom into a rotate.
+            const onWheel = (event) => {
                 if (!isEnabled()) return;
+                if (!isValidEvent(event)) return;
 
                 event.preventDefault();
                 event.stopPropagation();
                 event.stopImmediatePropagation();
 
-                mouseWheelManipulated = true;
-
-                // Normalize wheel to +1 or -1.
-                const wheel = event.wheelDelta / 120;
-
                 // Manipulation factor.
-                const manipulationFactor = Math.exp(wheel * 0.02);
+                const manipulationFactor = Math.exp(normalizeWheel(event) * 0.02);
 
                 // Adjust translate transform to fit zoom point.
-                let centerPoint = {
+                const centerPoint = adjustCenterPoint({
                     x: event.clientX,
                     y: event.clientY
-                };
-                centerPoint = adjustCenterPoint(centerPoint);
+                });
 
-                if (event.ctrlKey) {
+                if (event.altKey) {
                     if (!options.rotate) return;
 
                     const deltaAngle = -(manipulationFactor - 1) * 50;
@@ -234,6 +258,7 @@ const hammerize = (obj, options) => {
                     rotateTransform.centerPoint.x = centerPoint.x;
                     rotateTransform.centerPoint.y = centerPoint.y;
                     transformer.reapplyTransforms();
+                    scheduleWheelCommit();
 
                     return;
                 }
@@ -246,7 +271,19 @@ const hammerize = (obj, options) => {
                 scaleTransform.centerPoint.x = centerPoint.x;
                 scaleTransform.centerPoint.y = centerPoint.y;
                 transformer.reapplyTransforms();
-            }, false);
+                scheduleWheelCommit();
+            };
+
+            // passive: false is required, since the handler calls preventDefault.
+            obj.addEventListener("wheel", onWheel, { passive: false });
+
+            removeListeners = () => {
+                obj.removeEventListener("wheel", onWheel, { passive: false });
+                if (wheelCommitTimer !== null) {
+                    clearTimeout(wheelCommitTimer);
+                    wheelCommitTimer = null;
+                }
+            };
 
             // return modified transformer
             resolve(transformer);
