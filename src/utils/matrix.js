@@ -164,7 +164,10 @@ export function isInvertible(matrix) {
 
     const { a, b, c, d, e, f } = matrix;
 
-    if (![a, b, c, d, e, f].every(Number.isFinite)) {
+    // Checked without building an array: this runs on every Transform.unapply, so a
+    // gesture frame hits it 7K-3 times.
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) ||
+        !Number.isFinite(d) || !Number.isFinite(e) || !Number.isFinite(f)) {
         return false;
     }
 

@@ -119,17 +119,21 @@ export default class TransformGroup extends Transform {
      */
     unapply(matrix, type = null) {
 
-        // Unapply each transform from the matrix in reverse order.
-        this.transforms.slice().reverse().forEach(({
-          transform,
-            inverse
-        }) => {
+        // Iterated backwards rather than via slice().reverse(), which allocated two
+        // arrays per group per call — 2K-1 of them on every gesture frame.
+        for (let i = this.transforms.length - 1; i >= 0; i--) {
+            const { transform, inverse } = this.transforms[i];
+
             if (type && !(transform instanceof type) && !(transform instanceof TransformGroup)) {
-                return;
+                continue;
             }
-            // console.log('unapply inverse=%o transform=%o', inverse, transform.toString());
-            inverse ? transform.apply(matrix, type) : transform.unapply(matrix, type);
-        });
+
+            if (inverse) {
+                transform.apply(matrix, type);
+            } else {
+                transform.unapply(matrix, type);
+            }
+        }
     }
 
     /**

@@ -34,7 +34,7 @@ export default class Transformer {
      * 
      * @memberOf Transformer
      */
-    constructor(element, callback, debug = false) {
+    constructor(element, callback, debug = false, initialMatrix = null) {
 
         // Element needs to be in DOM to get its clientWidth and clientHeight.
         if (!element.parentElement) {
@@ -51,6 +51,13 @@ export default class Transformer {
         this.callback = callback;
         this.updateInProgress = false;
 
+        // Read BEFORE writing any style below. getComputedStyle forces a style/layout
+        // flush, and the writes that follow invalidate layout — interleaving the two
+        // across many elements is what made bulk binding quadratic. bind() batches all
+        // reads across pending elements and passes the result in as initialMatrix, in
+        // which case no read happens here at all.
+        let matrix = initialMatrix || this.getTransformMatrix();
+
         // Remember what we are about to overwrite, so destroy() can put it back.
         this._previousStyle = {
             position: element.style.position,
@@ -61,8 +68,6 @@ export default class Transformer {
         // composed around the element's origin, so the origin has to sit at (0,0,0).
         this.element.style.position = "absolute";
         this.element.style.transformOrigin = "0 0 0";
-
-        let matrix = this.getTransformMatrix();
 
         this._skewTransform = SkewTransform.from(matrix);
         this._scaleTransform = ScaleTransform.from(matrix);
