@@ -45,7 +45,6 @@ export default class Transformer {
         }
 
         this.element = element;
-        this.element.transformer = this;
         this.callback = callback;
         this._updatePromise = null;
         this._animationFrameId = null;
@@ -56,6 +55,8 @@ export default class Transformer {
         if (matrix.rows !== 3 || matrix.columns !== 3) {
             throw new Error(`Transformer supports 2D transforms only`);
         }
+
+        this.element.transformer = this;
 
         this._matrixTransform = MatrixTransform.from(matrix);
 

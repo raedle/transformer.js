@@ -176,3 +176,26 @@ test('an update callback failure rejects without blocking later updates', async 
     animationFrames.shift()();
     await update;
 });
+
+test('binding failures reject and remove partial element state', async () => {
+    const { animationFrames, api } = createBrowserEnvironment({
+        getComputedStyle: () => ({
+            transform: 'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)',
+            transformOrigin: '0 0'
+        })
+    });
+    const element = createElement(createElement());
+    const binding = api.bind(element);
+
+    await assert.rejects(binding, /2D transforms only/);
+    assert.equal(animationFrames.length, 0);
+    assert.equal(element.transformer, undefined);
+});
+
+test('detached elements reject through the bind promise', async () => {
+    const { api } = createBrowserEnvironment();
+    const element = createElement();
+
+    await assert.rejects(api.bind(element), /no parent element/);
+    assert.equal(element.transformer, undefined);
+});

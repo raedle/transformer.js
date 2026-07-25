@@ -253,7 +253,7 @@ const hammerize = (obj, options) => {
 
             // return modified transformer
             resolve(transformer);
-        });
+        }).catch(reject);
     });
 };
 

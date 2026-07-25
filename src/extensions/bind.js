@@ -7,24 +7,26 @@ const bind = (element, callback, debug) => {
         throw new Error(`transformer.js requires Promise`);
     }
 
-    return new Promise((resolve, reject) => {
+    // return immediately if element already has transformer object
+    if (element.transformer) {
+        return Promise.resolve(element.transformer);
+    }
 
-        // return immediately if element already has transformer object
-        if (element.transformer) {
-            return resolve(element.transformer);
-        }
+    let transformer;
 
-        // create transformer in next tick to make sure that all styles have been applied to
-        // the receiving element, e.g., wait till width and height of the element are set
-        // correctly
-        setTimeout(() => {
-            const transformer = new Transformer(element, callback, debug);
-
-            transformer.reapplyTransforms().then(() => {
-                resolve(transformer);
-            });
-        }, 0);
-    });
+    // Create the transformer in the next task so applied styles are observable.
+    return new Promise(resolve => setTimeout(resolve, 0))
+        .then(() => {
+            transformer = new Transformer(element, callback, debug);
+            return transformer.reapplyTransforms();
+        })
+        .then(() => transformer)
+        .catch(error => {
+            if (transformer && element.transformer === transformer) {
+                delete element.transformer;
+            }
+            throw error;
+        });
 };
 
 export { bind };
