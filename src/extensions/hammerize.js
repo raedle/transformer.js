@@ -195,6 +195,10 @@ const hammerize = (obj, options = {}) => {
                     ? event.deltaY * pageHeight
                     : event.deltaY;
             const manipulationFactor = Math.exp(-delta * 0.0002);
+
+            // Preserve the previous wheel delta around its original pivot before
+            // starting a new transform around the current cursor position.
+            transformer.complete();
             const centerPoint = adjustCenterPoint({
                 x: event.clientX,
                 y: event.clientY

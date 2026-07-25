@@ -187,3 +187,35 @@ test('wheel zoom keeps the point under the cursor fixed', async () => {
     assert.ok(Math.abs(afterZoom.y - beforeZoom.y) < 1e-12);
     transformer.destroy();
 });
+
+test('consecutive wheel events retain their individual cursor pivots', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+    const transformer = await finishHammerize(api.hammerize(element), animationFrames);
+    const dispatchWheel = (clientX, clientY) => {
+        element.dispatchEvent({
+            type: 'wheel',
+            target: element,
+            ctrlKey: false,
+            clientX,
+            clientY,
+            deltaMode: 0,
+            deltaY: -1000,
+            preventDefault() {},
+            stopPropagation() {}
+        });
+    };
+
+    dispatchWheel(100, 100);
+    const secondCursor = new api.Point(200, 100);
+    const localUnderSecondCursor = transformer.fromGlobalToLocal(secondCursor);
+
+    dispatchWheel(secondCursor.x, secondCursor.y);
+    animationFrames.shift()();
+
+    const afterSecondZoom = transformer.fromLocalToGlobal(localUnderSecondCursor);
+    assert.ok(Math.abs(afterSecondZoom.x - secondCursor.x) < 1e-12);
+    assert.ok(Math.abs(afterSecondZoom.y - secondCursor.y) < 1e-12);
+    transformer.destroy();
+});
