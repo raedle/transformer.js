@@ -120,6 +120,29 @@ test('individual CSS transforms compose before the transform property', () => {
     assertMatrixClose(matrix, expected);
 });
 
+test('SVG parsing prefers the effective CSS transform over its attribute', () => {
+    const { api, context, window } = createBrowserEnvironment();
+    const element = new context.SVGElement();
+    element.style = {};
+    element.offsetHeight = 0;
+    element.offsetWidth = 0;
+    element.getAttribute = () => 'matrix(1, 0, 0, 1, 10, 0)';
+    element.transform = {
+        baseVal: {
+            consolidate: () => ({
+                matrix: { a: 1, b: 0, c: 0, d: 1, e: 10, f: 0 }
+            })
+        }
+    };
+    window.getComputedStyle = () => ({
+        transform: 'matrix(1, 0, 0, 1, 30, 0)'
+    });
+
+    const matrix = api.Matrix.from(element);
+
+    assert.equal(matrix.tx, 30);
+});
+
 test('rectangular matrices can be multiplied when their inner dimensions match', () => {
     const { api } = createBrowserEnvironment();
     const left = new api.Matrix([

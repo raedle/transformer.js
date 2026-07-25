@@ -178,6 +178,45 @@ test('nested layout positions compose inside parent transforms', async () => {
     assert.equal(globalPoint.y, 60);
 });
 
+test('SVG conversion follows getScreenCTM and writes an inline CSS transform', async () => {
+    const { animationFrames, api, context, window } = createBrowserEnvironment();
+    const element = new context.SVGElement();
+    let attributeWrites = 0;
+    Object.assign(element, {
+        firstElementChild: null,
+        getAttribute: () => 'matrix(1, 0, 0, 1, 10, 0)',
+        getBoundingClientRect: () => ({ left: 30, top: 40, width: 20, height: 20 }),
+        getScreenCTM: () => ({ a: 2, b: 0, c: 0, d: 2, e: 30, f: 40 }),
+        insertBefore() {},
+        nodeType: 1,
+        offsetHeight: 10,
+        offsetWidth: 10,
+        parentElement: createElement(),
+        querySelector: () => null,
+        setAttribute: () => { attributeWrites += 1; },
+        style: {},
+        transform: {
+            baseVal: {
+                consolidate: () => ({
+                    matrix: { a: 1, b: 0, c: 0, d: 1, e: 10, f: 0 }
+                })
+            }
+        }
+    });
+    window.getComputedStyle = () => ({
+        transform: 'matrix(1, 0, 0, 1, 15, 0)',
+        transformOrigin: '0 0'
+    });
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+
+    const globalPoint = transformer.fromLocalToGlobal(new api.Point(5, 5));
+
+    assert.equal(globalPoint.x, 40);
+    assert.equal(globalPoint.y, 50);
+    assert.equal(element.style.transform, 'matrix(1, 0, 0, 1, 15, 0)');
+    assert.equal(attributeWrites, 0);
+});
+
 test('delta conversion includes active render transforms', async () => {
     const { animationFrames, api } = createBrowserEnvironment();
     const element = createElement(createElement());

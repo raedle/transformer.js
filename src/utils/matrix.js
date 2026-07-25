@@ -454,17 +454,22 @@ export default class Matrix {
         let individualTransforms = null;
 
         if (typeof SVGElement !== 'undefined' && element instanceof SVGElement) {
-            const transformList = element.transform && element.transform.baseVal;
-            const consolidatedTransform = transformList && transformList.consolidate();
+            const computedStyle = window.getComputedStyle(element);
+            rawTransform = computedStyle.transform;
+            individualTransforms = Matrix.fromIndividualTransforms(computedStyle, element);
 
-            if (consolidatedTransform) {
-                return Matrix.fromDOMMatrix(consolidatedTransform.matrix, false);
-            }
+            if (!rawTransform || rawTransform === "none") {
+                const transformList = element.transform && element.transform.baseVal;
+                const consolidatedTransform = transformList && transformList.consolidate();
 
-            rawTransform = element.getAttribute("transform");
-
-            if (!rawTransform || rawTransform === "") {
-                rawTransform = element.style.transform;
+                if (consolidatedTransform) {
+                    rawTransform = Matrix.fromDOMMatrix(
+                        consolidatedTransform.matrix,
+                        false
+                    ).toCss();
+                } else {
+                    rawTransform = element.getAttribute("transform");
+                }
             }
         } else if (element.nodeType === 1) {
             const computedStyle = window.getComputedStyle(element);

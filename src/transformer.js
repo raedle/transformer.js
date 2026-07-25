@@ -144,6 +144,19 @@ export default class Transformer {
         const parentMatrix = parentTransformer
             ? parentTransformer.getGlobalTransformMatrix()
             : Matrix.identity(3);
+        const isSvg = typeof SVGElement !== 'undefined' && this.element instanceof SVGElement;
+
+        if (isSvg && typeof this.element.getScreenCTM === 'function') {
+            const screenCTM = this.element.getScreenCTM();
+            if (screenCTM) {
+                const screenMatrix = Matrix.fromDOMMatrix(screenCTM, false);
+                this._layoutMatrix = parentMatrix.inverse
+                    .multiply(screenMatrix)
+                    .multiply(this.getVisualTransformMatrix().inverse);
+                return;
+            }
+        }
+
         const matrixWithoutLayout = parentMatrix.multiply(this.getVisualTransformMatrix());
         const rect = this.element.getBoundingClientRect();
         const width = this.element.offsetWidth || this.element.clientWidth || 0;
@@ -301,7 +314,7 @@ export default class Transformer {
      */
     setCssTransform(cssTransform) {
         if (typeof SVGElement !== 'undefined' && this.element instanceof SVGElement) {
-            cssTransform === "none" ? this.element.removeAttribute("transform") : this.element.setAttribute("transform", cssTransform);
+            this.element.style.transform = cssTransform;
         } else if (this.element.nodeType === 1) {
             this.element.style.webkitTransform = cssTransform;
             this.element.style.mozTransform = cssTransform;
