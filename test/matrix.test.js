@@ -238,3 +238,72 @@ describe('numerical guard rails', () => {
         expect(equals(far, alsoFar)).toBe(true);
     });
 });
+
+// Individual CSS transform properties (translate / rotate / scale) are separate from
+// `transform`. An element using them reports `transform: none`, so reading only
+// `transform` saw identity and the library believed the element sat at the origin.
+describe('individual CSS transform properties', () => {
+
+    function styled(css) {
+        const node = document.createElement('div');
+        node.style.cssText = 'position:absolute;width:200px;height:100px;' + css;
+        document.body.appendChild(node);
+        return node;
+    }
+
+    it('folds in the translate property', () => {
+        const node = styled('translate: 100px 40px;');
+        try {
+            expect(window.getComputedStyle(node).transform).toBe('none');
+            const m = fromElement(node);
+            expect(m.e).toBeCloseTo(100, 3);
+            expect(m.f).toBeCloseTo(40, 3);
+        } finally { node.remove(); }
+    });
+
+    it('resolves percentage translation against the border box', () => {
+        const node = styled('translate: 50% 25%;');
+        try {
+            const m = fromElement(node);
+            expect(m.e).toBeCloseTo(100, 3);   // 50% of 200
+            expect(m.f).toBeCloseTo(25, 3);    // 25% of 100
+        } finally { node.remove(); }
+    });
+
+    it('folds in the rotate property, in any angle unit', () => {
+        for (const [css, degrees] of [['30deg', 30], ['0.5turn', 180], ['100grad', 90]]) {
+            const node = styled(`rotate: ${css};`);
+            try {
+                expect(rotationOf(fromElement(node))).toBeCloseTo(degrees > 180 ? degrees - 360 : degrees, 2);
+            } finally { node.remove(); }
+        }
+    });
+
+    it('folds in the scale property', () => {
+        const node = styled('scale: 2 3;');
+        try {
+            const d = decompose(fromElement(node));
+            expect(d.scaleX).toBeCloseTo(2, 3);
+            expect(d.scaleY).toBeCloseTo(3, 3);
+        } finally { node.remove(); }
+    });
+
+    it('composes translate, rotate, scale and transform in spec order', () => {
+        const node = styled('translate: 10px 20px; rotate: 90deg; scale: 2; transform: translate(5px, 0);');
+        try {
+            const m = fromElement(node);
+            // T(10,20) · R(90) · S(2) · T(5,0) maps the origin to (10, 30).
+            expect(m.e).toBeCloseTo(10, 3);
+            expect(m.f).toBeCloseTo(30, 3);
+            expect(rotationOf(m)).toBeCloseTo(90, 3);
+        } finally { node.remove(); }
+    });
+
+    it('leaves a non-planar rotate axis to the transform property', () => {
+        const node = styled('rotate: x 45deg;');
+        try {
+            // Not representable as 2D affine; must not be flattened into a squash.
+            expect(fromElement(node).isIdentity).toBe(true);
+        } finally { node.remove(); }
+    });
+});

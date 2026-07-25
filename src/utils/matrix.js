@@ -117,12 +117,113 @@ export function fromElement(element) {
     }
 
     if (element.nodeType === 1) {
+        const style = window.getComputedStyle(element);
+
         // getComputedStyle returns "none" for an untransformed element, which the
         // DOMMatrix constructor accepts as identity.
-        return new DOMMatrix(window.getComputedStyle(element).transform);
+        const transform = new DOMMatrix(style.transform);
+
+        return composeIndividualTransforms(element, style, transform);
     }
 
     return new DOMMatrix();
+}
+
+const ANGLE_UNITS = {
+    deg: 1,
+    grad: 0.9,
+    rad: 180 / Math.PI,
+    turn: 360
+};
+
+/** Parses a CSS <angle> to degrees. */
+function toDegrees(value) {
+    const match = /^([-+]?[\d.eE+-]+)(deg|grad|rad|turn)?$/.exec(value.trim());
+    if (!match) {
+        return 0;
+    }
+    return parseFloat(match[1]) * (ANGLE_UNITS[match[2]] || 1);
+}
+
+/** Parses a CSS <length-percentage> against a reference size. */
+function toPixels(value, reference) {
+    const text = value.trim();
+    if (text.endsWith('%')) {
+        return (parseFloat(text) / 100) * reference;
+    }
+    return parseFloat(text) || 0;
+}
+
+/**
+ * Folds the individual `translate`, `rotate` and `scale` properties into the matrix.
+ *
+ * These are separate CSS properties from `transform`, and an element using them
+ * reports `transform: none` — so reading only `transform` sees identity and the
+ * library believes an element sits at the origin when it visibly does not. The first
+ * write would then place it somewhere else entirely.
+ *
+ * Per spec the composition order is translate, rotate, scale, and finally transform.
+ *
+ * Only the planar cases are honoured. A 3D rotation axis or a z-translation cannot be
+ * represented by this library's 2D affine model, and silently flattening it would move
+ * the element; those are left to `transform`'s own 3D handling, which fromElement
+ * already returns unmodified.
+ */
+function composeIndividualTransforms(element, style, transform) {
+    const translate = style.translate;
+    const rotate = style.rotate;
+    const scale = style.scale;
+
+    const hasTranslate = translate && translate !== 'none';
+    const hasRotate = rotate && rotate !== 'none';
+    const hasScale = scale && scale !== 'none';
+
+    if (!hasTranslate && !hasRotate && !hasScale) {
+        return transform;
+    }
+
+    let matrix = new DOMMatrix();
+
+    if (hasTranslate) {
+        const parts = translate.split(/\s+/);
+        // A z-component is not representable here; ignore the property rather than
+        // flatten it, so `transform` still governs and nothing silently moves.
+        if (parts.length < 3) {
+            matrix = matrix.multiply(new DOMMatrix([
+                1, 0, 0, 1,
+                toPixels(parts[0], element.offsetWidth || 0),
+                parts.length > 1 ? toPixels(parts[1], element.offsetHeight || 0) : 0
+            ]));
+        }
+    }
+
+    if (hasRotate) {
+        const parts = rotate.split(/\s+/);
+        // `rotate: x 45deg` and friends name a 3D axis; only the bare angle and an
+        // explicit z-axis rotation are planar.
+        const planar = parts.length === 1 ||
+            (parts.length === 2 && parts[0] === 'z') ||
+            (parts.length === 4 && parts[0] === '0' && parts[1] === '0');
+
+        if (planar) {
+            const degrees = toDegrees(parts[parts.length - 1]);
+            const radians = degrees * DEG_TO_RAD;
+            const cos = Math.cos(radians);
+            const sin = Math.sin(radians);
+            matrix = matrix.multiply(new DOMMatrix([cos, sin, -sin, cos, 0, 0]));
+        }
+    }
+
+    if (hasScale) {
+        const parts = scale.split(/\s+/);
+        if (parts.length < 3) {
+            const sx = parseFloat(parts[0]);
+            const sy = parts.length > 1 ? parseFloat(parts[1]) : sx;
+            matrix = matrix.multiply(new DOMMatrix([sx, 0, 0, sy, 0, 0]));
+        }
+    }
+
+    return matrix.multiply(transform);
 }
 
 /**
