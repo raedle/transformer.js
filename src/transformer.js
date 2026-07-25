@@ -47,7 +47,10 @@ export default class Transformer {
         this.element = element;
         this.callback = callback;
         this._updatePromise = null;
+        this._rejectUpdate = null;
         this._animationFrameId = null;
+        this._destroyed = false;
+        this._debugElement = null;
         this._transformOrigin = this.getTransformOrigin();
 
         let matrix = this.getTransformMatrix();
@@ -76,6 +79,7 @@ export default class Transformer {
 
                 // append debug element as first child of element
                 element.insertBefore(visualTransformOrigin, element.firstElementChild);
+                this._debugElement = visualTransformOrigin;
             }
         }
     }
@@ -208,6 +212,7 @@ export default class Transformer {
         }
 
         this._updatePromise = new Promise((resolve, reject) => {
+            this._rejectUpdate = reject;
             this._animationFrameId = window.requestAnimationFrame(() => {
                 try {
                     const updateElementTransform = () => {
@@ -228,6 +233,7 @@ export default class Transformer {
                     reject(error);
                 } finally {
                     this._updatePromise = null;
+                    this._rejectUpdate = null;
                     this._animationFrameId = null;
                 }
             });
@@ -529,7 +535,35 @@ export default class Transformer {
      * @memberOf Transformer
      */
     destroy() {
-        delete this._matrixTransform;
-        delete this._transforms;
+        if (this._destroyed) {
+            return;
+        }
+
+        this._destroyed = true;
+
+        if (this._animationFrameId !== null) {
+            window.cancelAnimationFrame(this._animationFrameId);
+            this._animationFrameId = null;
+        }
+
+        if (this._rejectUpdate) {
+            const rejectUpdate = this._rejectUpdate;
+            this._rejectUpdate = null;
+            this._updatePromise = null;
+            rejectUpdate(new Error(`Transformer was destroyed`));
+        }
+
+        if (this._debugElement && this._debugElement.parentNode) {
+            this._debugElement.parentNode.removeChild(this._debugElement);
+        }
+
+        if (this.element && this.element.transformer === this) {
+            delete this.element.transformer;
+        }
+
+        this.callback = null;
+        this._debugElement = null;
+        this._matrixTransform = null;
+        this._transforms = null;
     }
 }

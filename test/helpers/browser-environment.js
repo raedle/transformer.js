@@ -6,6 +6,7 @@ const bundlePath = path.resolve(__dirname, '../../dist/transformer.js');
 
 function createBrowserEnvironment(overrides = {}) {
     const animationFrames = [];
+    let nextAnimationFrameId = 1;
     const document = {
         body: {
             getBoundingClientRect: () => ({ left: 0, top: 0 })
@@ -19,8 +20,19 @@ function createBrowserEnvironment(overrides = {}) {
         document,
         getComputedStyle: () => ({ transform: 'none' }),
         requestAnimationFrame: callback => {
+            const animationFrameId = nextAnimationFrameId;
+            nextAnimationFrameId += 1;
+            callback.animationFrameId = animationFrameId;
             animationFrames.push(callback);
-            return animationFrames.length;
+            return animationFrameId;
+        },
+        cancelAnimationFrame: animationFrameId => {
+            const index = animationFrames.findIndex(callback => (
+                callback.animationFrameId === animationFrameId
+            ));
+            if (index >= 0) {
+                animationFrames.splice(index, 1);
+            }
         }
     }, overrides);
     const context = {

@@ -199,3 +199,23 @@ test('detached elements reject through the bind promise', async () => {
     await assert.rejects(api.bind(element), /no parent element/);
     assert.equal(element.transformer, undefined);
 });
+
+test('destroy cancels pending updates and allows a fresh binding', async () => {
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+    const pendingUpdate = transformer.reapplyTransforms();
+    const rejection = assert.rejects(pendingUpdate, /was destroyed/);
+
+    transformer.destroy();
+    transformer.destroy();
+
+    assert.equal(animationFrames.length, 0);
+    assert.equal(element.transformer, undefined);
+    await rejection;
+
+    const rebound = api.bind(element);
+    const nextTransformer = await finishBinding(rebound, animationFrames);
+    assert.notEqual(nextTransformer, transformer);
+    assert.equal(element.transformer, nextTransformer);
+});
