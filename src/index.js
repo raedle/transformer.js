@@ -3,6 +3,7 @@ import Matrix from './utils/matrix';
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
+import MatrixTransform from './transforms/matrix-transform';
 import TransformGroup from './transforms/transform-group';
 import Transformer from './transformer';
 
@@ -18,6 +19,7 @@ export {
     TranslateTransform,
     RotateTransform,
     ScaleTransform,
+    MatrixTransform,
     TransformGroup,
 
     // extensions

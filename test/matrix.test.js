@@ -25,6 +25,7 @@ test('the browser bundle exposes the documented transform primitives', () => {
 
     assert.deepEqual(Object.keys(api).sort(), [
         'Matrix',
+        'MatrixTransform',
         'Point',
         'RotateTransform',
         'ScaleTransform',

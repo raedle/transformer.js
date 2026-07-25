@@ -3,8 +3,15 @@ const test = require('node:test');
 
 const {
     createBrowserEnvironment,
-    createElement
+    createElement,
+    matrixValues
 } = require('./helpers/browser-environment');
+
+async function finishBinding(binding, animationFrames) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    animationFrames.shift()();
+    return binding;
+}
 
 test('bind attaches a transformer and applies its initial matrix', async () => {
     const { animationFrames, api } = createBrowserEnvironment();
@@ -19,4 +26,79 @@ test('bind attaches a transformer and applies its initial matrix', async () => {
     const transformer = await binding;
     assert.equal(element.transformer, transformer);
     assert.equal(element.style.transform, 'none');
+});
+
+test('binding preserves arbitrary 2D affine matrices', async () => {
+    const rawTransform = 'matrix(-1, 0.2, 0.5, 1, 10, 20)';
+    const { animationFrames, api, window } = createBrowserEnvironment({
+        getComputedStyle: () => ({ transform: rawTransform })
+    });
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+
+    assert.equal(element.style.transform, rawTransform);
+    assert.deepEqual(matrixValues(transformer.getLocalTransformMatrix()), [
+        [-1, 0.5, 10],
+        [0.2, 1, 20],
+        [0, 0, 1]
+    ]);
+    assert.equal(window.getComputedStyle(element).transform, rawTransform);
+});
+
+test('completing a render transform merges it into the base matrix', async () => {
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+    const renderTransform = new api.TransformGroup();
+    const rotate = new api.RotateTransform(30);
+    const scale = new api.ScaleTransform(2, 3);
+    renderTransform.add(scale);
+    renderTransform.add(rotate);
+    element.renderTransform = renderTransform;
+
+    const beforeComplete = transformer.getLocalTransformMatrix();
+    transformer.complete();
+    const afterComplete = transformer.getLocalTransformMatrix();
+
+    assert.deepEqual(matrixValues(afterComplete), matrixValues(beforeComplete));
+    assert.equal(rotate.angle, 0);
+    assert.equal(scale.x, 1);
+    assert.equal(scale.y, 1);
+});
+
+test('nested coordinate conversion uses the forward hierarchy matrix', async () => {
+    const outer = createElement();
+    const parent = createElement(outer);
+    const child = createElement(parent);
+    parent.computedTransform = 'matrix(1, 0, 0, 1, 10, 0)';
+    child.computedTransform = 'matrix(2, 0, 0, 2, 0, 0)';
+    const { animationFrames, api } = createBrowserEnvironment({
+        getComputedStyle: element => ({ transform: element.computedTransform || 'none' })
+    });
+
+    await finishBinding(api.bind(parent), animationFrames);
+    const transformer = await finishBinding(api.bind(child), animationFrames);
+    const globalPoint = transformer.fromLocalToGlobal(new api.Point(1, 3));
+    const localPoint = transformer.fromGlobalToLocal(globalPoint);
+
+    assert.equal(globalPoint.x, 12);
+    assert.equal(globalPoint.y, 6);
+    assert.ok(Math.abs(localPoint.x - 1) < 1e-12);
+    assert.ok(Math.abs(localPoint.y - 3) < 1e-12);
+    assert.equal(transformer.globalScale.x, 2);
+    assert.equal(transformer.globalScale.y, 2);
+});
+
+test('delta conversion includes active render transforms', async () => {
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+    const renderTransform = new api.TransformGroup();
+    renderTransform.add(new api.ScaleTransform(2, 4));
+    element.renderTransform = renderTransform;
+
+    const delta = transformer.fromGlobalToLocalDelta(new api.Point(10, 20));
+
+    assert.equal(delta.x, 5);
+    assert.equal(delta.y, 5);
 });

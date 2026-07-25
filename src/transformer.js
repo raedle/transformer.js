@@ -1,8 +1,8 @@
 import Point from './utils/point';
 import Matrix from './utils/matrix';
-import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
+import MatrixTransform from './transforms/matrix-transform';
 import TransformGroup from './transforms/transform-group';
 
 /**
@@ -55,14 +55,10 @@ export default class Transformer {
             throw new Error(`Transformer supports 2D transforms only`);
         }
 
-        this._scaleTransform = ScaleTransform.from(matrix);
-        this._rotateTransform = RotateTransform.from(matrix);
-        this._translateTransform = TranslateTransform.from(matrix);
+        this._matrixTransform = MatrixTransform.from(matrix);
 
         const transformGroup = new TransformGroup();
-        transformGroup.add(this._rotateTransform);
-        transformGroup.add(this._scaleTransform);
-        transformGroup.add(this._translateTransform);
+        transformGroup.add(this._matrixTransform);
 
         this._transforms = transformGroup;
 
@@ -99,9 +95,7 @@ export default class Transformer {
      */
     refreshTransforms() {
         const matrix = this.getTransformMatrix();
-        this._translateTransform.update(matrix);
-        this._rotateTransform.update(matrix);
-        this._scaleTransform.update(matrix);
+        this._matrixTransform.update(matrix);
     }
 
     /**
@@ -138,9 +132,38 @@ export default class Transformer {
      */
     complete() {
         if (this.element.renderTransform) {
-            this.refreshTransforms();
+            const matrix = this.getLocalTransformMatrix();
+            this._matrixTransform.update(matrix);
             this.element.renderTransform.reset();
+            this.elementMatrix = matrix;
         }
+    }
+
+    /**
+     * Returns the current local matrix, including temporary render transforms.
+     */
+    getLocalTransformMatrix() {
+        const matrix = Matrix.identity(3);
+
+        if (this.element.renderTransform) {
+            this.element.renderTransform.apply(matrix);
+        }
+        this._transforms.apply(matrix);
+
+        return matrix;
+    }
+
+    /**
+     * Returns the combined forward matrix for the transformed element hierarchy.
+     */
+    getGlobalTransformMatrix() {
+        let matrix = Matrix.identity(3);
+
+        this.getTransformHierarchy().forEach(({ transformer }) => {
+            matrix = matrix.multiply(transformer.getLocalTransformMatrix());
+        });
+
+        return matrix;
     }
 
     /**
@@ -263,6 +286,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     applyToLocalTransform(m, type = null) {
+        if (!type) {
+            m.multiplyBy(this.getLocalTransformMatrix());
+            return;
+        }
+
         this._transforms.apply(m, type);
 
         if (this.element.renderTransform) {
@@ -278,6 +306,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     applyToGlobalTransform(m, type = null) {
+        if (!type) {
+            m.multiplyBy(this.getGlobalTransformMatrix().inverse);
+            return;
+        }
+
         const allTransformers = this.getTransformHierarchy();
 
         allTransformers.forEach(({
@@ -305,6 +338,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     unapplyFromGlobalTransform(m, type = null) {
+        if (!type) {
+            m.multiplyBy(this.getGlobalTransformMatrix());
+            return;
+        }
+
         const allTransformers = this.getTransformHierarchy();
 
         allTransformers.forEach(({
@@ -402,24 +440,11 @@ export default class Transformer {
             throw new Error(`delta point needs to be of instance ${Point.name}`);
         }
 
-        const allTransforms = this.getTransformHierarchy();
+        const inverse = this.getGlobalTransformMatrix().inverse;
+        const x = (inverse.a * deltaPoint.x) + (inverse.c * deltaPoint.y);
+        const y = (inverse.b * deltaPoint.x) + (inverse.d * deltaPoint.y);
 
-        let m = Matrix.identity(3);
-        m.translate(deltaPoint.x, deltaPoint.y);
-
-        allTransforms.forEach(({
-          transformer,
-            renderTransform
-        }) => {
-
-            // Undo main transforms.
-            if (transformer) {
-                transformer._transforms.unapply(m, ScaleTransform);
-                transformer._transforms.unapply(m, RotateTransform);
-            }
-        });
-
-        return new Point(m.tx, m.ty);
+        return new Point(x, y);
     }
 
     /**
@@ -430,9 +455,7 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get localRotation() {
-        let m = Matrix.identity(3);
-        this.applyToLocalTransform(m, RotateTransform);
-        return m.angle;
+        return this.getLocalTransformMatrix().angle;
     }
 
     /**
@@ -443,9 +466,7 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get globalRotation() {
-        let m = Matrix.identity(3);
-        this.applyToGlobalTransform(m, RotateTransform);
-        return m.angle;
+        return this.getGlobalTransformMatrix().angle;
     }
 
     /**
@@ -456,9 +477,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get localScale() {
-        let m = Matrix.identity(3);
-        this.applyToLocalTransform(m, ScaleTransform);
-        return new Point(m.scaleX, m.scaleY);
+        const matrix = this.getLocalTransformMatrix();
+        return new Point(
+            Math.hypot(matrix.a, matrix.b),
+            Math.hypot(matrix.c, matrix.d)
+        );
     }
 
     /**
@@ -469,57 +492,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get globalScale() {
-        let m = Matrix.identity(3);
-        this.applyToGlobalTransform(m, ScaleTransform);
-        return new Point(m.scaleX, m.scaleY);
-    }
-
-    /**
-     * tbd.
-     * 
-     * @readonly
-     * 
-     * @memberOf Transformer
-     */
-    get globalScaleTest() {
-        let m = Matrix.identity(3);
-        m.scale(1, 1);
-
-        const allTransformers = [];
-
-        // Also collect transforms of parents.
-        let parent = this.element;
-        do {
-            if (parent.transformer) {
-                allTransformers.push({
-                    transformer: parent.transformer,
-                    renderTransform: parent.renderTransform
-                });
-            }
-        }
-        while ((parent = parent.parentElement) !== null);
-
-        // Apply all transforms in reverse order.
-        allTransformers.reverse().forEach(({
-          transformer,
-            renderTransform
-        }) => {
-
-            // Undo main transforms.
-            if (transformer) {
-                transformer._transforms.apply(m, ScaleTransform);
-            }
-
-            // Undo render transforms.
-            if (renderTransform) {
-                renderTransform.apply(m, ScaleTransform);
-            }
-        });
-
-        const scaleX = m.a;
-        const scaleY = m.d;
-
-        return new Point(scaleX, scaleY);
+        const matrix = this.getGlobalTransformMatrix();
+        return new Point(
+            Math.hypot(matrix.a, matrix.b),
+            Math.hypot(matrix.c, matrix.d)
+        );
     }
 
     /**
@@ -528,9 +505,7 @@ export default class Transformer {
      * @memberOf Transformer
      */
     destroy() {
-        delete this._scaleTransform;
-        delete this._rotateTransform;
-        delete this._translateTransform;
+        delete this._matrixTransform;
         delete this._transforms;
     }
 }
