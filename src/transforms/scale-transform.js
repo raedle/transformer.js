@@ -1,4 +1,5 @@
 import Transform from './transform';
+import { decompose } from '../utils/matrix';
 
 /**
  * The scale transform.
@@ -38,12 +39,11 @@ export default class ScaleTransform extends Transform {
             throw new Error(`matrix needs to be of type DOMMatrix`);
         }
 
-        // Column norms. This is a QR-style decomposition without the off-diagonal
-        // correction, so it is exact only for T*R*S -- any shear is folded into sy.
-        this.set(
-            Math.hypot(matrix.a, matrix.b),
-            Math.hypot(matrix.c, matrix.d)
-        );
+        // scaleY comes from the determinant, so it is signed and reflections survive.
+        // Taking the second column's norm instead (as this used to) forces scale
+        // non-negative and silently turns a mirror into a rotation.
+        const { scaleX, scaleY } = decompose(matrix);
+        this.set(scaleX, scaleY);
     }
 
     /**

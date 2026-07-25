@@ -2,6 +2,7 @@ import { fromElement, toCss, rotationOf } from './utils/matrix';
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
+import SkewTransform from './transforms/skew-transform';
 import TransformGroup from './transforms/transform-group';
 
 /**
@@ -55,13 +56,21 @@ export default class Transformer {
 
         let matrix = this.getTransformMatrix();
 
+        this._skewTransform = SkewTransform.from(matrix);
         this._scaleTransform = ScaleTransform.from(matrix);
         this._rotateTransform = RotateTransform.from(matrix);
         this._translateTransform = TranslateTransform.from(matrix);
 
+        // TransformGroup#apply pre-multiplies in insertion order, so the composite is
+        // last-added * ... * first-added. This order therefore yields T*R*S*K, which
+        // is the decomposition in utils/matrix#decompose and matches how CSS composes
+        // a transform list. The previous order (rotate, scale, translate) produced
+        // T*S*R, which only agrees when the scale is uniform -- so any element with
+        // non-uniform scale plus rotation was corrupted on every gesture end.
         const transformGroup = new TransformGroup();
-        transformGroup.add(this._rotateTransform);
+        transformGroup.add(this._skewTransform);
         transformGroup.add(this._scaleTransform);
+        transformGroup.add(this._rotateTransform);
         transformGroup.add(this._translateTransform);
 
         this._transforms = transformGroup;
@@ -102,6 +111,7 @@ export default class Transformer {
         this._translateTransform.update(matrix);
         this._rotateTransform.update(matrix);
         this._scaleTransform.update(matrix);
+        this._skewTransform.update(matrix);
     }
 
     /**
@@ -261,11 +271,16 @@ export default class Transformer {
      * @memberOf Transformer
      */
     applyLocalTransforms(m, type = null) {
-        this._transforms.apply(m, type);
-
+        // Render transform first, then the committed transforms — the same order as
+        // reapplyTransforms (which is what actually reaches the DOM) and the inverse
+        // of what toLocalSpace unapplies. This used to run the two the other way
+        // round, so localScale/localRotation disagreed with what was rendered
+        // whenever a gesture was in flight.
         if (this.element.renderTransform) {
             this.element.renderTransform.apply(m, type);
         }
+
+        this._transforms.apply(m, type);
     }
 
     /**

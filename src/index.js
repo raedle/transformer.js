@@ -3,6 +3,7 @@ import Transform from './transforms/transform';
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
+import SkewTransform from './transforms/skew-transform';
 import TransformGroup from './transforms/transform-group';
 import Transformer from './transformer';
 
@@ -22,6 +23,7 @@ export {
     TranslateTransform,
     RotateTransform,
     ScaleTransform,
+    SkewTransform,
     TransformGroup,
 
     // core

@@ -112,3 +112,59 @@ export function isInvertible(matrix) {
 export function rotationOf(matrix) {
     return (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI;
 }
+
+/**
+ * Decomposes a 2D affine matrix into translation, rotation, scale and shear.
+ *
+ * This is a QR-style decomposition satisfying
+ *
+ *     M = T(tx, ty) * R(rotation) * S(scaleX, scaleY) * K(skewX)
+ *
+ * where K is the shear [[1, skewX], [0, 1]]. Two properties matter:
+ *
+ * - `scaleY` is derived from the determinant and is therefore SIGNED, so
+ *   reflections survive the round-trip. (Taking the column norm, as this library
+ *   used to, forces scale non-negative and turns a mirror into a rotation.)
+ * - `skewX` captures shear explicitly. Without it, shear is silently folded into
+ *   scaleY and the matrix cannot be reconstructed.
+ *
+ * Recomposing in any other order -- notably T*S*R, which is what this library used
+ * to do -- only agrees with the original when the scale is uniform and there is no
+ * shear.
+ *
+ * @param {DOMMatrix} matrix The matrix to decompose.
+ * @returns {Object} {translateX, translateY, rotation, scaleX, scaleY, skewX},
+ * rotation in degrees.
+ */
+export function decompose(matrix) {
+    const { a, b, c, d, e, f } = matrix;
+
+    const scaleX = Math.hypot(a, b);
+    const determinant = a * d - b * c;
+
+    // A degenerate matrix has no meaningful decomposition. Return something neutral
+    // rather than letting NaN/Infinity escape and poison every later multiplication.
+    if (scaleX === 0 || determinant === 0) {
+        return {
+            translateX: e,
+            translateY: f,
+            rotation: 0,
+            scaleX: 0,
+            scaleY: 0,
+            skewX: 0
+        };
+    }
+
+    // Writing M = R * S * K and expanding gives a = cos*sx, b = sin*sx,
+    // c = cos*sx*k - sin*sy, d = sin*sx*k + cos*sy. From those:
+    //   a*d - b*c = sx*sy      -> scaleY
+    //   a*c + b*d = sx^2 * k   -> skewX  (note: sx^2, not the determinant)
+    return {
+        translateX: e,
+        translateY: f,
+        rotation: (Math.atan2(b, a) * 180) / Math.PI,
+        scaleX,
+        scaleY: determinant / scaleX,
+        skewX: (a * c + b * d) / (scaleX * scaleX)
+    };
+}
