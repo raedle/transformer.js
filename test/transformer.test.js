@@ -126,6 +126,24 @@ test('binding preserves layout styles and accounts for transform origin', async 
     assert.equal(scaledPoint.y, 20);
 });
 
+test('render coordinates compensate for the CSS transform origin', async () => {
+    const { animationFrames, api } = createBrowserEnvironment({
+        getComputedStyle: () => ({
+            transform: 'matrix(1, 0, 0, 1, 100, 100)',
+            transformOrigin: '50px 50px'
+        })
+    });
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+    const localPoint = new api.Point(80, 70);
+    const globalPoint = transformer.fromLocalToGlobal(localPoint);
+
+    const renderPoint = transformer.fromGlobalToRender(globalPoint);
+
+    assert.equal(renderPoint.x, 30);
+    assert.equal(renderPoint.y, 20);
+});
+
 test('updates in one animation frame share a resolving promise', async () => {
     const { animationFrames, api } = createBrowserEnvironment();
     const element = createElement(createElement());

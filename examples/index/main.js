@@ -40,7 +40,7 @@ const makeInteractive = (obj) => {
         // and if necessary according to an element's transform hierarchy.
         const adjustCenterPoint = point => {
             let p = new Transformer.Point(point.x, point.y);
-            return obj.transformer.fromGlobalToLocal(p);
+            return obj.transformer.fromGlobalToRender(p);
         };
 
         // Temporary variables.
