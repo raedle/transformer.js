@@ -3,6 +3,7 @@ import TranslateTransform from '../src/transforms/translate-transform';
 import RotateTransform from '../src/transforms/rotate-transform';
 import ScaleTransform from '../src/transforms/scale-transform';
 import TransformGroup from '../src/transforms/transform-group';
+import { identity, toDOMMatrix } from '../src/utils/affine';
 import { expectMatrixClose } from './helpers';
 
 describe('TransformGroup', () => {
@@ -13,11 +14,11 @@ describe('TransformGroup', () => {
         group.add(new ScaleTransform(2, 2));
         group.add(new TranslateTransform(15, -8));
 
-        const m = new DOMMatrix();
+        const m = identity();
         group.apply(m);
         group.unapply(m);
 
-        expectMatrixClose(expect, m, new DOMMatrix());
+        expectMatrixClose(expect, toDOMMatrix(m), new DOMMatrix());
     });
 
     it('rejects non-Transform values', () => {

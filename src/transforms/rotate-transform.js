@@ -1,5 +1,6 @@
 import Transform from './transform';
-import { rotationOf, rotation } from '../utils/matrix';
+import { rotationOf } from '../utils/matrix';
+import { rotate } from '../utils/affine';
 
 /**
  * The rotate transform.
@@ -24,7 +25,7 @@ export default class RotateTransform extends Transform {
     set(angle) {
         this.angle = angle;
 
-        this.matrix = rotation(angle);
+        this.affine = rotate(angle, this.affine);
     }
 
     get inverse() {

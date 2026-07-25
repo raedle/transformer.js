@@ -1,5 +1,5 @@
 import Transform from './transform';
-import { translation } from '../utils/matrix';
+import { translate } from '../utils/affine';
 
 /**
  * The translate transform.
@@ -26,7 +26,7 @@ export default class TranslateTransform extends Transform {
         this.x = x;
         this.y = y;
 
-        this.matrix = translation(x, y);
+        this.affine = translate(x, y, this.affine);
     }
 
     get inverse() {

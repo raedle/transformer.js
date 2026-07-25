@@ -1,7 +1,18 @@
-import { isInvertible, translation } from '../utils/matrix';
+import {
+    identity,
+    preMultiplyAbout,
+    preMultiplyAboutInverse,
+    isInvertible,
+    toDOMMatrix
+} from '../utils/affine';
 
 /**
  * The base class for a transforms.
+ *
+ * State is held as six plain numbers (see utils/affine), not a DOMMatrix: this class's
+ * apply/unapply run once per transform per hierarchy level per frame, and DOMMatrix
+ * multiplication measured 189x slower than the equivalent scalar arithmetic. The
+ * DOMMatrix view is still available via `matrix` for the API boundary.
  *
  * @class Transform
  */
@@ -13,8 +24,19 @@ export default class Transform {
      * @memberOf Transform
      */
     constructor() {
-        this.matrix = new DOMMatrix();
+        this.affine = identity();
         this._centerPoint = new DOMPoint(0, 0);
+    }
+
+    /**
+     * This transform as a DOMMatrix. Allocates — not for use in a gesture loop.
+     *
+     * @returns {DOMMatrix}
+     *
+     * @memberOf Transform
+     */
+    get matrix() {
+        return toDOMMatrix(this.affine);
     }
 
     get centerPoint() {
@@ -22,57 +44,44 @@ export default class Transform {
     }
 
     /**
-     * Applies this transform to the matrix given as parameter.
+     * Applies this transform to the affine given as parameter.
      *
-     * Computes `matrix <- C * T * C^-1 * matrix`, where C translates to this
-     * transform's center point. Conjugating by C is what makes the transform pivot
-     * around that point rather than the origin.
+     * Computes `m <- C * T * C^-1 * m`, where C translates to this transform's center
+     * point. Conjugating by C is what makes the transform pivot around that point
+     * rather than around the origin. Done longhand it needs no temporaries at all.
      *
-     * @param {DOMMatrix} matrix The matrix to which this transform will be applied.
+     * @param {Array} m The six-number affine to apply to, mutated in place.
      *
      * @memberOf Transform
      */
-    apply(matrix) {
-        const { x, y } = this._centerPoint;
-
-        // C is a pure translation, so C^-1 is just the negated translation. The
-        // previous implementation ran a full Gauss-Jordan inversion here, several
-        // times per transform per frame.
-        matrix.preMultiplySelf(translation(-x, -y));
-        matrix.preMultiplySelf(this.matrix);
-        matrix.preMultiplySelf(translation(x, y));
+    apply(m) {
+        preMultiplyAbout(m, this.affine, this._centerPoint.x, this._centerPoint.y);
     }
 
     /**
-     * Unapplies this transformation from the matrix given as paramter.
+     * Unapplies this transformation from the affine given as paramter.
      *
-     * @param {DOMMatrix} matrix The matrix from which this transform will be unapplied.
+     * @param {Array} m The six-number affine to unapply from, mutated in place.
      *
      * @memberOf Transform
      */
-    unapply(matrix) {
-        const { x, y } = this._centerPoint;
-
-        matrix.preMultiplySelf(translation(-x, -y));
-        matrix.preMultiplySelf(this.inverseMatrix());
-        matrix.preMultiplySelf(translation(x, y));
+    unapply(m) {
+        preMultiplyAboutInverse(m, this.affine, this._centerPoint.x, this._centerPoint.y);
     }
 
     /**
      * Returns this transform's matrix, inverted.
      *
-     * @throws {Error} If the matrix is singular. DOMMatrix.inverse() would instead
-     * return a matrix of NaNs, which silently corrupts every later multiplication.
-     *
+     * @throws {Error} If the matrix is singular.
      * @returns {DOMMatrix} The inverted matrix.
      *
      * @memberOf Transform
      */
     inverseMatrix() {
-        if (!isInvertible(this.matrix)) {
+        if (!isInvertible(this.affine)) {
             throw new Error(`${this.constructor.name} matrix is not invertible`);
         }
-        return this.matrix.inverse();
+        return toDOMMatrix(this.affine).inverse();
     }
 
     get inverse() {

@@ -5,6 +5,7 @@ import RotateTransform from '../src/transforms/rotate-transform';
 import ScaleTransform from '../src/transforms/scale-transform';
 import SkewTransform from '../src/transforms/skew-transform';
 import TransformGroup from '../src/transforms/transform-group';
+import { identity, toDOMMatrix } from '../src/utils/affine';
 import { el, cleanup, expectMatrixClose } from './helpers';
 
 afterEach(cleanup);
@@ -21,9 +22,9 @@ function decomposeAndRecompose(source) {
     group.add(RotateTransform.from(source));
     group.add(TranslateTransform.from(source));
 
-    const m = new DOMMatrix();
+    const m = identity();
     group.apply(m);
-    return m;
+    return toDOMMatrix(m);
 }
 
 describe('decompose -> recompose round-trip', () => {

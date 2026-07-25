@@ -1,4 +1,10 @@
-import { fromElement, toCss, rotationOf, translation } from './utils/matrix';
+import { fromElement, rotationOf } from './utils/matrix';
+import {
+    identity as identityAffine,
+    translate as translateAffine,
+    toDOMMatrix,
+    toCss
+} from './utils/affine';
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
@@ -137,14 +143,20 @@ export default class Transformer {
      * @memberOf TransformStack
      */
     reapplyTransforms(updateElementsTransform = true) {
-        let matrix = new DOMMatrix();
+        // Composed in a reusable six-number buffer. This runs every frame of every
+        // gesture; the DOMMatrix version allocated 15 matrices per call.
+        const affine = identityAffine(this._affineScratch || (this._affineScratch = new Array(6)));
 
         if (this.element.renderTransform) {
-            this.element.renderTransform.apply(matrix);
+            this.element.renderTransform.apply(affine);
         }
-        this._transforms.apply(matrix);
+        this._transforms.apply(affine);
 
-        this.elementMatrix = matrix;
+        this.elementAffine = affine;
+
+        // Public, and handed to the user callback, so it stays a DOMMatrix — one
+        // allocation per frame rather than per operation.
+        this.elementMatrix = toDOMMatrix(affine);
 
         if (updateElementsTransform) {
             // Update element transform.
@@ -213,7 +225,7 @@ export default class Transformer {
                 // same never-settling promise and the element froze permanently.
                 try {
                     const updateElementTransform = () => {
-                        this.setCssTransform(toCss(this.elementMatrix));
+                        this.setCssTransform(toCss(this.elementAffine));
                     };
 
                     if (typeof this.callback === 'function') {
@@ -418,11 +430,11 @@ export default class Transformer {
         const { transformers, ancestor } = this.walkHierarchy();
         const { left, top } = ancestor.getBoundingClientRect();
 
-        const m = translation(point.x - left, point.y - top);
+        const m = translateAffine(point.x - left, point.y - top);
 
         this.toLocalSpace(m, null, transformers);
 
-        return new DOMPoint(m.e, m.f);
+        return new DOMPoint(m[4], m[5]);
     }
 
     /**
@@ -442,14 +454,14 @@ export default class Transformer {
         // One DOM walk for both the hierarchy and the offset ancestor.
         const { transformers, ancestor } = this.walkHierarchy();
 
-        const m = translation(point.x, point.y);
+        const m = translateAffine(point.x, point.y);
 
         this.toGlobalSpace(m, null, transformers);
 
         // adjust x and y according to ancestor element offset
         const { left, top } = ancestor.getBoundingClientRect();
 
-        return new DOMPoint(m.e + left, m.f + top);
+        return new DOMPoint(m[4] + left, m[5] + top);
     }
 
     /**
@@ -481,7 +493,7 @@ export default class Transformer {
         // So: transform the origin and the delta point through the same matrix and take
         // the difference. That cancels every translation, whatever its source, and the
         // single pass keeps the composition order right.
-        const m = new DOMMatrix();
+        const m = identityAffine();
 
         this.getTransformHierarchy().forEach(({
           transformer,
@@ -502,10 +514,14 @@ export default class Transformer {
             }
         });
 
-        const origin = new DOMPoint(0, 0).matrixTransform(m);
-        const moved = new DOMPoint(deltaPoint.x, deltaPoint.y).matrixTransform(m);
+        // Transform the origin and the delta through the same affine and difference
+        // them, so every translation cancels by construction.
+        const originX = m[4];
+        const originY = m[5];
+        const movedX = m[0] * deltaPoint.x + m[2] * deltaPoint.y + m[4];
+        const movedY = m[1] * deltaPoint.x + m[3] * deltaPoint.y + m[5];
 
-        return new DOMPoint(moved.x - origin.x, moved.y - origin.y);
+        return new DOMPoint(movedX - originX, movedY - originY);
     }
 
     /**
@@ -517,9 +533,9 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get localRotation() {
-        const m = new DOMMatrix();
+        const m = identityAffine();
         this.applyLocalTransforms(m, RotateTransform);
-        return rotationOf(m);
+        return rotationOf({ a: m[0], b: m[1] });
     }
 
     /**
@@ -531,11 +547,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get globalRotation() {
-        const m = new DOMMatrix();
+        const m = identityAffine();
         // toGlobalSpace, not toLocalSpace: the latter UNAPPLIES the hierarchy, so it
         // returned the inverse — a 30deg parent over a 20deg child reported -50.
         this.toGlobalSpace(m, RotateTransform);
-        return rotationOf(m);
+        return rotationOf({ a: m[0], b: m[1] });
     }
 
     /**
@@ -547,10 +563,10 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get localScale() {
-        const m = new DOMMatrix();
+        const m = identityAffine();
         this.applyLocalTransforms(m, ScaleTransform);
         // Only scale transforms were applied, so a and d are the scale factors.
-        return new DOMPoint(m.a, m.d);
+        return new DOMPoint(m[0], m[3]);
     }
 
     /**
@@ -562,11 +578,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     get globalScale() {
-        const m = new DOMMatrix();
+        const m = identityAffine();
         // toGlobalSpace, not toLocalSpace — see globalRotation. A scale-2 parent over a
         // scale-3 child reported (0.167, 0.167) instead of (6, 6).
         this.toGlobalSpace(m, ScaleTransform);
-        return new DOMPoint(m.a, m.d);
+        return new DOMPoint(m[0], m[3]);
     }
 
     /**

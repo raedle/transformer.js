@@ -1,5 +1,6 @@
 import Transform from './transform';
-import { decompose, scaling } from '../utils/matrix';
+import { decompose } from '../utils/matrix';
+import { scale as scaleAffine } from '../utils/affine';
 
 /*
  * Scale is clamped to this magnitude range.
@@ -54,7 +55,7 @@ export default class ScaleTransform extends Transform {
         this.x = clampScale(x);
         this.y = clampScale(y);
 
-        this.matrix = scaling(this.x, this.y);
+        this.affine = scaleAffine(this.x, this.y, this.affine);
     }
 
     get inverse() {

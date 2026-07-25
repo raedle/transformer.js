@@ -1,5 +1,6 @@
 import Transform from './transform';
-import { decompose, shear } from '../utils/matrix';
+import { decompose } from '../utils/matrix';
+import { skew } from '../utils/affine';
 
 /**
  * The skew (shear) transform.
@@ -30,7 +31,7 @@ export default class SkewTransform extends Transform {
     set(x) {
         this.x = x;
 
-        this.matrix = shear(x);
+        this.affine = skew(x, this.affine);
     }
 
     get inverse() {
