@@ -155,6 +155,38 @@ test('gesture handlers ignore events owned by nested transformers', async () => 
     child.transformer.destroy();
 });
 
+test('simultaneous pinch does not reduce the resulting pan distance', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({
+        Hammer,
+        getComputedStyle: () => ({
+            transform: 'matrix(2, 0, 0, 2, 0, 0)',
+            transformOrigin: '0 0'
+        })
+    });
+    const element = createElement(createElement());
+    const transformer = await finishHammerize(api.hammerize(element), animationFrames);
+    const manager = transformer._hammerIntegration.hammerManager;
+    element.scaleTransform.set(2, 2);
+
+    manager.emit('panstart', {
+        target: element,
+        deltaX: 0,
+        deltaY: 0
+    });
+    manager.emit('panmove', {
+        target: element,
+        deltaX: 10,
+        deltaY: 0
+    });
+
+    assert.equal(element.translateTransform.x, 5);
+    const translatedOrigin = transformer.fromLocalToGlobal(new api.Point(0, 0));
+    assert.equal(translatedOrigin.x, 10);
+    animationFrames.shift()();
+    transformer.destroy();
+});
+
 test('wheel zoom keeps the point under the cursor fixed', async () => {
     const Hammer = createHammer();
     const { animationFrames, api } = createBrowserEnvironment({

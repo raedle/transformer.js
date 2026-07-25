@@ -224,10 +224,10 @@ export default class Transformer {
     /**
      * Returns the current local matrix, including temporary render transforms.
      */
-    getLocalTransformMatrix() {
+    getLocalTransformMatrix(includeRenderTransform = true) {
         const matrix = Matrix.identity(3);
 
-        if (this.element.renderTransform) {
+        if (includeRenderTransform && this.element.renderTransform) {
             this.element.renderTransform.apply(matrix);
         }
         this._transforms.apply(matrix);
@@ -238,8 +238,10 @@ export default class Transformer {
     /**
      * Returns the local matrix with the CSS transform origin applied.
      */
-    getVisualTransformMatrix() {
-        const transform = new MatrixTransform(this.getLocalTransformMatrix());
+    getVisualTransformMatrix(includeRenderTransform = true) {
+        const transform = new MatrixTransform(
+            this.getLocalTransformMatrix(includeRenderTransform)
+        );
         transform.centerPoint.x = this._transformOrigin.x;
         transform.centerPoint.y = this._transformOrigin.y;
 
@@ -251,12 +253,14 @@ export default class Transformer {
     /**
      * Returns the combined forward matrix for the transformed element hierarchy.
      */
-    getGlobalTransformMatrix() {
+    getGlobalTransformMatrix(includeCurrentRenderTransform = true) {
         let matrix = Matrix.identity(3);
 
         this.getTransformHierarchy().forEach(({ transformer }) => {
             matrix = matrix.multiply(transformer._layoutMatrix);
-            matrix = matrix.multiply(transformer.getVisualTransformMatrix());
+            matrix = matrix.multiply(transformer.getVisualTransformMatrix(
+                transformer !== this || includeCurrentRenderTransform
+            ));
         });
 
         return matrix;
@@ -536,13 +540,13 @@ export default class Transformer {
      * 
      * @see TransformStack#fromGlobalToLocal
      */
-    fromGlobalToLocalDelta(deltaPoint) {
+    fromGlobalToLocalDelta(deltaPoint, includeCurrentRenderTransform = true) {
 
         if (!(deltaPoint instanceof Point)) {
             throw new Error(`delta point needs to be of instance ${Point.name}`);
         }
 
-        const inverse = this.getGlobalTransformMatrix().inverse;
+        const inverse = this.getGlobalTransformMatrix(includeCurrentRenderTransform).inverse;
         const x = (inverse.a * deltaPoint.x) + (inverse.c * deltaPoint.y);
         const y = (inverse.b * deltaPoint.x) + (inverse.d * deltaPoint.y);
 

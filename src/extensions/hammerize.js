@@ -118,7 +118,8 @@ const hammerize = (obj, options = {}) => {
             }
 
             const deltaPoint = transformer.fromGlobalToLocalDelta(
-                new Point(event.deltaX, event.deltaY)
+                new Point(event.deltaX, event.deltaY),
+                false
             );
             const newX = (translateTransform.x - previousPoint.x) + deltaPoint.x;
             const newY = (translateTransform.y - previousPoint.y) + deltaPoint.y;
