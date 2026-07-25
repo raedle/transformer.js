@@ -31,7 +31,8 @@
     "build": "npm run clean && npm run build:examples && npm run build:lib",
     "build:lib": "vite build --config vite.lib.config.mjs",
     "build:examples": "vite build",
-    "deploy": "npm run build && gh-pages -d dist"
+    "deploy": "npm run build && gh-pages -d dist",
+    "bench": "npm run build:lib --silent && node bench/run.mjs"
   },
   "repository": {
     "type": "git",
