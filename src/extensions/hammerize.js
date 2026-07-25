@@ -18,6 +18,11 @@ const hammerize = (obj, options = {}) => {
         maxScale: 100
     }, options);
 
+    if (!Number.isFinite(options.minScale) || options.minScale <= 0
+        || !Number.isFinite(options.maxScale) || options.maxScale < options.minScale) {
+        return Promise.reject(new Error(`invalid minScale/maxScale options`));
+    }
+
     return bind(obj, options.callback, options.debug).then(transformer => {
         if (transformer._hammerIntegration) {
             return transformer;
@@ -85,9 +90,17 @@ const hammerize = (obj, options = {}) => {
             transformer.fromGlobalToRender(new Point(point.x, point.y))
         );
 
-        const clampScale = value => Math.min(
-            options.maxScale,
-            Math.max(options.minScale, value)
+        const getBaseScale = () => {
+            const matrix = transformer.getLocalTransformMatrix(false);
+            return {
+                x: Math.hypot(matrix.a, matrix.b),
+                y: Math.hypot(matrix.c, matrix.d)
+            };
+        };
+
+        const clampScale = (value, baseScale) => Math.min(
+            options.maxScale / baseScale,
+            Math.max(options.minScale / baseScale, value)
         );
 
         const previousPoint = { x: 0, y: 0 };
@@ -167,8 +180,15 @@ const hammerize = (obj, options = {}) => {
                 return;
             }
 
-            const scaleX = clampScale((scaleTransform.x / previousScale) * event.scale);
-            const scaleY = clampScale((scaleTransform.y / previousScale) * event.scale);
+            const baseScale = getBaseScale();
+            const scaleX = clampScale(
+                (scaleTransform.x / previousScale) * event.scale,
+                baseScale.x
+            );
+            const scaleY = clampScale(
+                (scaleTransform.y / previousScale) * event.scale,
+                baseScale.y
+            );
             previousScale = event.scale;
 
             scaleTransform.set(scaleX, scaleY);
@@ -211,9 +231,10 @@ const hammerize = (obj, options = {}) => {
                 rotateTransform.centerPoint.x = centerPoint.x;
                 rotateTransform.centerPoint.y = centerPoint.y;
             } else {
+                const baseScale = getBaseScale();
                 scaleTransform.set(
-                    clampScale(scaleTransform.x * manipulationFactor),
-                    clampScale(scaleTransform.y * manipulationFactor)
+                    clampScale(scaleTransform.x * manipulationFactor, baseScale.x),
+                    clampScale(scaleTransform.y * manipulationFactor, baseScale.y)
                 );
                 scaleTransform.centerPoint.x = centerPoint.x;
                 scaleTransform.centerPoint.y = centerPoint.y;

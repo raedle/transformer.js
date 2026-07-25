@@ -134,6 +134,47 @@ test('wheel input uses standard events and respects scale bounds', async () => {
     element.transformer.destroy();
 });
 
+test('scale bounds remain absolute across completed wheel bursts', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+    const transformer = await finishHammerize(api.hammerize(element, {
+        minScale: 0.5,
+        maxScale: 2
+    }), animationFrames);
+    const dispatchZoomIn = () => element.dispatchEvent({
+        type: 'wheel',
+        target: element,
+        ctrlKey: false,
+        clientX: 0,
+        clientY: 0,
+        deltaMode: 0,
+        deltaY: -100000,
+        preventDefault() {},
+        stopPropagation() {}
+    });
+
+    dispatchZoomIn();
+    transformer.complete();
+    dispatchZoomIn();
+    animationFrames.shift()();
+
+    assert.equal(transformer.localScale.x, 2);
+    assert.equal(transformer.localScale.y, 2);
+    transformer.destroy();
+});
+
+test('hammerize rejects invalid absolute scale bounds', async () => {
+    const { api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+
+    await assert.rejects(
+        api.hammerize(element, { minScale: 2, maxScale: 1 }),
+        /invalid minScale\/maxScale/
+    );
+    assert.equal(element.transformer, undefined);
+});
+
 test('gesture handlers ignore events owned by nested transformers', async () => {
     const Hammer = createHammer();
     const { animationFrames, api } = createBrowserEnvironment({ Hammer });
