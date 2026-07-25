@@ -30,10 +30,12 @@ test('the browser bundle exposes the documented transform primitives', () => {
         'RotateTransform',
         'ScaleTransform',
         'TransformGroup',
+        'Transformer',
         'TranslateTransform',
         'bind',
         'hammerize'
     ].sort());
+    assert.equal(api.Transformer.version, require('../package.json').version);
 });
 
 test('matrix composition and inversion round trip', () => {

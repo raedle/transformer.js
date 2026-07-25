@@ -4,6 +4,7 @@ import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
 import MatrixTransform from './transforms/matrix-transform';
 import TransformGroup from './transforms/transform-group';
+import packageMetadata from '../package.json';
 
 /**
  * The transform stack builds the base object responsible for transforming a DOM element. It takes an
@@ -20,7 +21,7 @@ export default class Transformer {
      * @const {string}
      */
     static get version() {
-        return '{{PKG_VERSION}}';
+        return packageMetadata.version;
     };
 
     /**

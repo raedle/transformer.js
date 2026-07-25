@@ -21,6 +21,7 @@ export {
     ScaleTransform,
     MatrixTransform,
     TransformGroup,
+    Transformer,
 
     // extensions
     bind,
