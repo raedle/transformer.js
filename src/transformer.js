@@ -48,6 +48,7 @@ export default class Transformer {
         this.element.transformer = this;
         this.callback = callback;
         this.updateInProgress = false;
+        this._transformOrigin = this.getTransformOrigin();
 
         let matrix = this.getTransformMatrix();
 
@@ -86,6 +87,21 @@ export default class Transformer {
      */
     getTransformMatrix() {
         return Matrix.from(this.element);
+    }
+
+    /**
+     * Returns the element's computed transform origin in local coordinates.
+     */
+    getTransformOrigin() {
+        const computedStyle = window.getComputedStyle(this.element);
+        const values = (computedStyle.transformOrigin || '0 0').split(/\s+/);
+        const x = parseFloat(values[0]);
+        const y = parseFloat(values[1]);
+
+        return new Point(
+            Number.isFinite(x) ? x : 0,
+            Number.isFinite(y) ? y : 0
+        );
     }
 
     /**
@@ -154,13 +170,26 @@ export default class Transformer {
     }
 
     /**
+     * Returns the local matrix with the CSS transform origin applied.
+     */
+    getVisualTransformMatrix() {
+        const transform = new MatrixTransform(this.getLocalTransformMatrix());
+        transform.centerPoint.x = this._transformOrigin.x;
+        transform.centerPoint.y = this._transformOrigin.y;
+
+        const matrix = Matrix.identity(3);
+        transform.apply(matrix);
+        return matrix;
+    }
+
+    /**
      * Returns the combined forward matrix for the transformed element hierarchy.
      */
     getGlobalTransformMatrix() {
         let matrix = Matrix.identity(3);
 
         this.getTransformHierarchy().forEach(({ transformer }) => {
-            matrix = matrix.multiply(transformer.getLocalTransformMatrix());
+            matrix = matrix.multiply(transformer.getVisualTransformMatrix());
         });
 
         return matrix;
@@ -215,12 +244,7 @@ export default class Transformer {
      * @memberOf TransformStack
      */
     setCssTransform(cssTransform) {
-
-        // Make sure the element is positioned absolute and its origin is at point (0, 0, 0).
-        this.element.style.position = "absolute";
-        this.element.style.transformOrigin = "0 0 0";
-
-        if (this.element instanceof SVGElement) {
+        if (typeof SVGElement !== 'undefined' && this.element instanceof SVGElement) {
             cssTransform === "none" ? this.element.removeAttribute("transform") : this.element.setAttribute("transform", cssTransform);
         } else if (this.element.nodeType === 1) {
             this.element.style.webkitTransform = cssTransform;

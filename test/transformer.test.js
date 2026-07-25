@@ -102,3 +102,26 @@ test('delta conversion includes active render transforms', async () => {
     assert.equal(delta.x, 5);
     assert.equal(delta.y, 5);
 });
+
+test('binding preserves layout styles and accounts for transform origin', async () => {
+    const { animationFrames, api } = createBrowserEnvironment({
+        getComputedStyle: () => ({
+            transform: 'matrix(2, 0, 0, 2, 0, 0)',
+            transformOrigin: '10px 20px'
+        })
+    });
+    const element = createElement(createElement());
+    element.style.position = 'relative';
+    element.style.transformOrigin = '10px 20px';
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+
+    const fixedPoint = transformer.fromLocalToGlobal(new api.Point(10, 20));
+    const scaledPoint = transformer.fromLocalToGlobal(new api.Point(11, 20));
+
+    assert.equal(element.style.position, 'relative');
+    assert.equal(element.style.transformOrigin, '10px 20px');
+    assert.equal(fixedPoint.x, 10);
+    assert.equal(fixedPoint.y, 20);
+    assert.equal(scaledPoint.x, 12);
+    assert.equal(scaledPoint.y, 20);
+});
