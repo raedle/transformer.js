@@ -78,3 +78,29 @@ test('CSS matrix fallback accepts scientific notation', () => {
         [0, 0, 1]
     ]);
 });
+
+test('rectangular matrices can be multiplied when their inner dimensions match', () => {
+    const { api } = createBrowserEnvironment();
+    const left = new api.Matrix([
+        [1, 2, 3],
+        [4, 5, 6]
+    ]);
+    const right = new api.Matrix([
+        [1, 2, 3, 4],
+        [5, 6, 7, 8],
+        [9, 10, 11, 12]
+    ]);
+
+    assert.deepEqual(matrixValues(left.multiply(right)), [
+        [38, 44, 50, 56],
+        [83, 98, 113, 128]
+    ]);
+});
+
+test('matrix construction rejects empty, ragged, and non-numeric data', () => {
+    const { api } = createBrowserEnvironment();
+
+    assert.throws(() => new api.Matrix([]), /at least one row and column/);
+    assert.throws(() => new api.Matrix([[1], [2, 3]]), /equal length/);
+    assert.throws(() => new api.Matrix([[1, '2']]), /finite numbers/);
+});

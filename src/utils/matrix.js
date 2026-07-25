@@ -34,9 +34,22 @@ export default class Matrix {
      * @memberOf Matrix
      */
     set matrix(matrix) {
+        if (matrix.length === 0 || !matrix.every(row => Array.isArray(row) && row.length > 0)) {
+            throw new Error(`matrix needs to contain at least one row and column`);
+        }
+
+        const columns = matrix[0].length;
+        if (!matrix.every(row => row.length === columns)) {
+            throw new Error(`matrix rows need to have equal length`);
+        }
+
+        if (!matrix.every(row => row.every(value => typeof value === 'number' && Number.isFinite(value)))) {
+            throw new Error(`matrix values need to be finite numbers`);
+        }
+
         this._matrix = matrix;
         this._rows = matrix.length;
-        this._columns = matrix[0].length;
+        this._columns = columns;
     }
 
     /**
@@ -198,9 +211,12 @@ export default class Matrix {
      * @memberOf Matrix
      */
     multiply(M, truncate = true) {
+        if (!(M instanceof Matrix)) {
+            throw new Error(`matrix needs to be of type ${Matrix.name}`);
+        }
 
-        if (this.rows !== M.columns || this.columns !== M.rows) {
-            throw new Error(`cannot multiply because matrix dimensions do not match (n*m !== m*n)`);
+        if (this.columns !== M.rows) {
+            throw new Error(`cannot multiply matrices because the left columns do not match the right rows`);
         }
 
         const m = [];
@@ -407,6 +423,10 @@ export default class Matrix {
             const ty = getFixedValue(1, 2);
 
             return `matrix(${a}, ${b}, ${c}, ${d}, ${tx}, ${ty})`;
+        }
+
+        if (this.rows !== 4 || this.columns !== 4) {
+            throw new Error(`CSS transforms require a 3x3 or 4x4 matrix`);
         }
 
         if (this.equals(Matrix.identity(4))) {
