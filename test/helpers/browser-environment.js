@@ -77,6 +77,8 @@ function createElement(parentElement = null) {
         getBoundingClientRect: () => ({ left: 0, top: 0 }),
         insertBefore() {},
         nodeType: 1,
+        offsetHeight: 0,
+        offsetWidth: 0,
         parentElement,
         querySelector: () => null,
         removeEventListener(type, listener) {

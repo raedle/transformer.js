@@ -66,6 +66,8 @@ export default class Transformer {
         transformGroup.add(this._matrixTransform);
 
         this._transforms = transformGroup;
+        this._layoutMatrix = Matrix.identity(3);
+        this.refreshLayout();
 
         if (debug) {
 
@@ -117,6 +119,40 @@ export default class Transformer {
     refreshTransforms() {
         const matrix = this.getTransformMatrix();
         this._matrixTransform.update(matrix);
+        this.refreshLayout();
+    }
+
+    /**
+     * Refreshes the element's layout transform relative to its closest bound ancestor.
+     */
+    refreshLayout() {
+        const parentTransformer = this.getParentTransformer();
+        const parentMatrix = parentTransformer
+            ? parentTransformer.getGlobalTransformMatrix()
+            : Matrix.identity(3);
+        const matrixWithoutLayout = parentMatrix.multiply(this.getVisualTransformMatrix());
+        const rect = this.element.getBoundingClientRect();
+        const width = this.element.offsetWidth || this.element.clientWidth || 0;
+        const height = this.element.offsetHeight || this.element.clientHeight || 0;
+        const corners = [
+            [0, 0],
+            [width, 0],
+            [0, height],
+            [width, height]
+        ].map(([x, y]) => ({
+            x: (matrixWithoutLayout.a * x) + (matrixWithoutLayout.c * y) + matrixWithoutLayout.tx,
+            y: (matrixWithoutLayout.b * x) + (matrixWithoutLayout.d * y) + matrixWithoutLayout.ty
+        }));
+        const expectedLeft = Math.min(...corners.map(point => point.x));
+        const expectedTop = Math.min(...corners.map(point => point.y));
+        const deltaX = rect.left - expectedLeft;
+        const deltaY = rect.top - expectedTop;
+        const parentInverse = parentMatrix.inverse;
+        const layoutX = (parentInverse.a * deltaX) + (parentInverse.c * deltaY);
+        const layoutY = (parentInverse.b * deltaX) + (parentInverse.d * deltaY);
+
+        this._layoutMatrix = Matrix.identity(3);
+        this._layoutMatrix.translate(layoutX, layoutY);
     }
 
     /**
@@ -192,6 +228,7 @@ export default class Transformer {
         let matrix = Matrix.identity(3);
 
         this.getTransformHierarchy().forEach(({ transformer }) => {
+            matrix = matrix.multiply(transformer._layoutMatrix);
             matrix = matrix.multiply(transformer.getVisualTransformMatrix());
         });
 
@@ -286,6 +323,22 @@ export default class Transformer {
         allTransformers.reverse();
 
         return allTransformers;
+    }
+
+    /**
+     * Returns the closest ancestor transformer, if any.
+     */
+    getParentTransformer() {
+        let parent = this.element.parentElement;
+
+        while (parent) {
+            if (parent.transformer) {
+                return parent.transformer;
+            }
+            parent = parent.parentElement;
+        }
+
+        return null;
     }
 
     /**
@@ -405,17 +458,8 @@ export default class Transformer {
             throw new Error(`point needs to be of instance ${Point.name}`);
         }
 
-        // adjust x and y according to ancestor element offset
-        let ancestor = this.getAncesterElementWithoutTransformer();
-        let {
-          left,
-            top
-        } = ancestor.getBoundingClientRect();
-        let x = left ? point.x - left : point.x;
-        let y = top ? point.y - top : point.y;
-
         let m = Matrix.identity(3);
-        m.translate(x, y);
+        m.translate(point.x, point.y);
 
         this.applyToGlobalTransform(m);
 
@@ -452,16 +496,7 @@ export default class Transformer {
 
         this.unapplyFromGlobalTransform(m);
 
-        // adjust x and y according to ancestor element offset
-        let ancestor = this.getAncesterElementWithoutTransformer();
-        let {
-          left,
-            top
-        } = ancestor.getBoundingClientRect();
-        let x = left ? m.tx + left : m.tx;
-        let y = top ? m.ty + top : m.ty;
-
-        return new Point(x, y);
+        return new Point(m.tx, m.ty);
     }
 
     /**
@@ -573,6 +608,7 @@ export default class Transformer {
 
         this.callback = null;
         this._debugElement = null;
+        this._layoutMatrix = null;
         this._matrixTransform = null;
         this._transforms = null;
     }

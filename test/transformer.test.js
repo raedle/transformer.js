@@ -92,6 +92,8 @@ test('nested coordinate conversion uses the forward hierarchy matrix', async () 
     const child = createElement(parent);
     parent.computedTransform = 'matrix(1, 0, 0, 1, 10, 0)';
     child.computedTransform = 'matrix(2, 0, 0, 2, 0, 0)';
+    parent.getBoundingClientRect = () => ({ left: 10, top: 0, width: 0, height: 0 });
+    child.getBoundingClientRect = () => ({ left: 10, top: 0, width: 0, height: 0 });
     const { animationFrames, api } = createBrowserEnvironment({
         getComputedStyle: element => ({ transform: element.computedTransform || 'none' })
     });
@@ -107,6 +109,54 @@ test('nested coordinate conversion uses the forward hierarchy matrix', async () 
     assert.ok(Math.abs(localPoint.y - 3) < 1e-12);
     assert.equal(transformer.globalScale.x, 2);
     assert.equal(transformer.globalScale.y, 2);
+});
+
+test('coordinate conversion includes the element layout position', async () => {
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+    element.offsetWidth = 200;
+    element.offsetHeight = 100;
+    element.getBoundingClientRect = () => ({
+        left: 100,
+        top: 40,
+        width: 200,
+        height: 100
+    });
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+
+    const globalPoint = transformer.fromLocalToGlobal(new api.Point(0, 0));
+    const localPoint = transformer.fromGlobalToLocal(new api.Point(100, 40));
+
+    assert.equal(globalPoint.x, 100);
+    assert.equal(globalPoint.y, 40);
+    assert.equal(localPoint.x, 0);
+    assert.equal(localPoint.y, 0);
+});
+
+test('nested layout positions compose inside parent transforms', async () => {
+    const outer = createElement();
+    const parent = createElement(outer);
+    const child = createElement(parent);
+    parent.computedTransform = 'matrix(2, 0, 0, 2, 0, 0)';
+    parent.offsetWidth = 100;
+    parent.offsetHeight = 100;
+    parent.getBoundingClientRect = () => ({ left: 100, top: 20, width: 200, height: 200 });
+    child.offsetWidth = 20;
+    child.offsetHeight = 20;
+    child.getBoundingClientRect = () => ({ left: 200, top: 60, width: 40, height: 40 });
+    const { animationFrames, api } = createBrowserEnvironment({
+        getComputedStyle: element => ({
+            transform: element.computedTransform || 'none',
+            transformOrigin: '0 0'
+        })
+    });
+
+    await finishBinding(api.bind(parent), animationFrames);
+    const transformer = await finishBinding(api.bind(child), animationFrames);
+    const globalPoint = transformer.fromLocalToGlobal(new api.Point(0, 0));
+
+    assert.equal(globalPoint.x, 200);
+    assert.equal(globalPoint.y, 60);
 });
 
 test('delta conversion includes active render transforms', async () => {
@@ -131,6 +181,14 @@ test('binding preserves layout styles and accounts for transform origin', async 
         })
     });
     const element = createElement(createElement());
+    element.offsetWidth = 100;
+    element.offsetHeight = 100;
+    element.getBoundingClientRect = () => ({
+        left: -10,
+        top: -20,
+        width: 200,
+        height: 200
+    });
     element.style.position = 'relative';
     element.style.transformOrigin = '10px 20px';
     const transformer = await finishBinding(api.bind(element), animationFrames);
