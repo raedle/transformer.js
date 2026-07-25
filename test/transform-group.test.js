@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import Matrix from '../src/utils/matrix';
 import TranslateTransform from '../src/transforms/translate-transform';
 import RotateTransform from '../src/transforms/rotate-transform';
 import ScaleTransform from '../src/transforms/scale-transform';
@@ -14,11 +13,11 @@ describe('TransformGroup', () => {
         group.add(new ScaleTransform(2, 2));
         group.add(new TranslateTransform(15, -8));
 
-        const m = Matrix.identity(3);
+        const m = new DOMMatrix();
         group.apply(m);
         group.unapply(m);
 
-        expectMatrixClose(expect, m, Matrix.identity(3));
+        expectMatrixClose(expect, m, new DOMMatrix());
     });
 
     it('rejects non-Transform values', () => {

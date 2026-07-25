@@ -148,7 +148,10 @@ export default class TransformGroup extends Transform {
      */
     toString() {
         return `${this.constructor.name} [transforms=[${this.transforms.map(({ transform, inverse }) => {
-            return inverse ? transform.inverse.toString() : transform.toString();
+            // Nested groups (and the bare base class) have no `inverse` getter, and
+            // reaching for it used to throw. Printing should never throw, so mark the
+            // entry instead. Leaf transforms also skip an inversion they do not need.
+            return inverse ? `inverse(${transform.toString()})` : transform.toString();
         }).join(", ")}]]`;
     }
 }

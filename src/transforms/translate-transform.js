@@ -1,9 +1,8 @@
-import Matrix from '../utils/matrix';
 import Transform from './transform';
 
 /**
  * The translate transform.
- * 
+ *
  * @class TranslateTransform
  * @extends {Transform}
  */
@@ -11,10 +10,10 @@ export default class TranslateTransform extends Transform {
 
     /**
      * Creates an instance of TranslateTransform. It will translate a matrix by tx and ty.
-     * 
-     * @param {any} tx The translate value in x.
-     * @param {any} ty The translate value in y.
-     * 
+     *
+     * @param {Number} x The translate value in x.
+     * @param {Number} y The translate value in y.
+     *
      * @memberOf TranslateTransform
      */
     constructor(x = 0, y = 0) {
@@ -26,35 +25,27 @@ export default class TranslateTransform extends Transform {
         this.x = x;
         this.y = y;
 
-        this.matrix = new Matrix([
-            [1, 0, x],
-            [0, 1, y],
-            [0, 0, 1]
-        ]);
+        this.matrix = new DOMMatrix().translateSelf(x, y);
     }
 
     get inverse() {
-        return TranslateTransform.from(this.matrix.inverse);
+        return this.copyCenterPointTo(TranslateTransform.from(this.inverseMatrix()));
     }
 
     update(matrix) {
 
-        if (!(matrix instanceof Matrix)) {
-            throw new Error(`matrix needs to be of type ${Matrix.name}`);
+        if (!(matrix instanceof DOMMatrixReadOnly)) {
+            throw new Error(`matrix needs to be of type DOMMatrix`);
         }
 
-        const M = matrix;
-
-        // http://math.stackexchange.com/questions/13150/extracting-rotation-scale-values-from-2d-transformation-matrix
-        const tx = M.tx;
-        const ty = M.ty;
-
-        this.set(tx, ty);
+        // Translation is read straight out of the last column: it is already in the
+        // outer frame, so no un-rotating or un-scaling is needed.
+        this.set(matrix.e, matrix.f);
     }
 
     /**
      * Reset translate transform.
-     * 
+     *
      * @memberOf TranslateTransform
      */
     reset() {

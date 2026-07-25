@@ -1,5 +1,4 @@
-import Point from './utils/point';
-import Matrix from './utils/matrix';
+import { fromElement, toCss, rotationOf } from './utils/matrix';
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
@@ -49,6 +48,11 @@ export default class Transformer {
         this.callback = callback;
         this.updateInProgress = false;
 
+        // Set once here rather than on every frame in setCssTransform. Transforms are
+        // composed around the element's origin, so the origin has to sit at (0,0,0).
+        this.element.style.position = "absolute";
+        this.element.style.transformOrigin = "0 0 0";
+
         let matrix = this.getTransformMatrix();
 
         this._scaleTransform = ScaleTransform.from(matrix);
@@ -85,7 +89,7 @@ export default class Transformer {
      * @memberOf Transformer
      */
     getTransformMatrix() {
-        return Matrix.from(this.element);
+        return fromElement(this.element);
     }
 
     /**
@@ -107,7 +111,7 @@ export default class Transformer {
      * @memberOf TransformStack
      */
     reapplyTransforms(updateElementsTransform = true) {
-        let matrix = Matrix.identity(3);
+        let matrix = new DOMMatrix();
 
         if (this.element.renderTransform) {
             this.element.renderTransform.apply(matrix);
@@ -120,9 +124,7 @@ export default class Transformer {
             // Update element transform.
             return this.updateElement();
         } else {
-            return new Promise((resolve, reject) => {
-                resolve();
-            });
+            return Promise.resolve(this.elementMatrix);
         }
     }
 
@@ -165,8 +167,7 @@ export default class Transformer {
             window.requestAnimationFrame(() => {
 
                 const updateElementTransform = () => {
-                    let elementTransform = this.elementMatrix.toCss();
-                    this.setCssTransform(elementTransform);
+                    this.setCssTransform(toCss(this.elementMatrix));
                 };
 
                 if (typeof this.callback === 'function') {
@@ -196,26 +197,18 @@ export default class Transformer {
      */
     setCssTransform(cssTransform) {
 
-        // Make sure the element is positioned absolute and its origin is at point (0, 0, 0).
-        this.element.style.position = "absolute";
-        this.element.style.transformOrigin = "0 0 0";
-
         if (this.element instanceof SVGElement) {
             cssTransform === "none" ? this.element.removeAttribute("transform") : this.element.setAttribute("transform", cssTransform);
         } else if (this.element.nodeType === 1) {
-            this.element.style.webkitTransform = cssTransform;
-            this.element.style.mozTransform = cssTransform;
-            this.element.style.msTransform = cssTransform;
-            this.element.style.oTransform = cssTransform;
             this.element.style.transform = cssTransform;
         }
     }
 
     /**
-     * tbd.
-     * 
-     * @returns
-     * 
+     * Collects every transformer from the root of the document down to this element.
+     *
+     * @returns {Array} Entries of {transformer, renderTransform}, root first.
+     *
      * @memberOf Transformer
      */
     getTransformHierarchy() {
@@ -240,13 +233,15 @@ export default class Transformer {
     }
 
     /**
-     * tbd.
-     * 
-     * @returns
+     * Finds the nearest ancestor (including this element) that has no transformer.
+     *
+     * That element defines the untransformed frame the library measures against.
+     *
+     * @returns {Element} The nearest untransformed ancestor.
      *
      * @memberOf Transformer
      */
-    getAncesterElementWithoutTransformer() {
+    getAncestorElementWithoutTransformer() {
         let parent = this.element;
         do {
             if (!parent.transformer) {
@@ -265,7 +260,7 @@ export default class Transformer {
      * 
      * @memberOf Transformer
      */
-    applyToLocalTransform(m, type = null) {
+    applyLocalTransforms(m, type = null) {
         this._transforms.apply(m, type);
 
         if (this.element.renderTransform) {
@@ -274,13 +269,18 @@ export default class Transformer {
     }
 
     /**
-     * tbd.
-     * 
-     * @param {any} m
-     * 
+     * Converts a matrix from global space into this element's local space, by
+     * unapplying every transform between the document root and this element.
+     *
+     * Named for what it produces. (It is implemented with unapply() calls, because
+     * undoing the ancestors' transforms is what moves you *into* local space.)
+     *
+     * @param {DOMMatrix} m The matrix to convert, mutated in place.
+     * @param {Function} type Optional transform subclass to restrict the operation to.
+     *
      * @memberOf Transformer
      */
-    applyToGlobalTransform(m, type = null) {
+    toLocalSpace(m, type = null) {
         const allTransformers = this.getTransformHierarchy();
 
         allTransformers.forEach(({
@@ -301,17 +301,21 @@ export default class Transformer {
     }
 
     /**
-     * tbd.
-     * 
-     * @param {any} m
-     * 
+     * Converts a matrix from this element's local space into global space, by
+     * applying every transform between the document root and this element.
+     *
+     * The exact inverse of {@see Transformer#toLocalSpace}.
+     *
+     * @param {DOMMatrix} m The matrix to convert, mutated in place.
+     * @param {Function} type Optional transform subclass to restrict the operation to.
+     *
      * @memberOf Transformer
      */
-    unapplyFromGlobalTransform(m, type = null) {
+    toGlobalSpace(m, type = null) {
         // getTransformHierarchy returns root-first. Each step pre-multiplies, so
         // iterating root-first here would build leaf*...*root — while the inverse of
-        // applyToGlobalTransform (which builds leaf^-1*...*root^-1) requires
-        // root*...*leaf. Walk leaf-to-root so the two are true inverses.
+        // toLocalSpace (which builds leaf^-1*...*root^-1) requires root*...*leaf.
+        // Walk leaf-to-root so the two are true inverses.
         const allTransformers = this.getTransformHierarchy().slice().reverse();
 
         allTransformers.forEach(({
@@ -333,64 +337,50 @@ export default class Transformer {
 
     /**
      * Converts a point from global coordinates to local coordinates.
-     * 
-     * @param {Point} point The point with global x- and y-coordinates.
-     * @returns The point with local x- and y-coordinates.
-     * 
+     *
+     * @param {DOMPoint} point The point with global x- and y-coordinates.
+     * @returns {DOMPoint} The point with local x- and y-coordinates.
+     *
      * @memberOf TransformStack
      */
     fromGlobalToLocal(point) {
 
-        if (!(point instanceof Point)) {
-            throw new Error(`point needs to be of instance ${Point.name}`);
+        if (!(point instanceof DOMPointReadOnly)) {
+            throw new Error(`point needs to be of instance DOMPoint`);
         }
 
         // adjust x and y according to ancestor element offset
-        let ancestor = this.getAncesterElementWithoutTransformer();
-        let {
-          left,
-            top
-        } = ancestor.getBoundingClientRect();
-        let x = left ? point.x - left : point.x;
-        let y = top ? point.y - top : point.y;
+        const { left, top } = this.getAncestorElementWithoutTransformer().getBoundingClientRect();
 
-        let m = Matrix.identity(3);
-        m.translate(x, y);
+        const m = new DOMMatrix().translateSelf(point.x - left, point.y - top);
 
-        this.applyToGlobalTransform(m);
+        this.toLocalSpace(m);
 
-        return new Point(m.tx, m.ty);
+        return new DOMPoint(m.e, m.f);
     }
 
     /**
      * Converts a point from local coordinates to global coordinates.
-     * 
-     * @param {any} point The point with local x- and y-coordinates.
-     * @returns The point with global x- and y-coordinates.
-     * 
+     *
+     * @param {DOMPoint} point The point with local x- and y-coordinates.
+     * @returns {DOMPoint} The point with global x- and y-coordinates.
+     *
      * @memberOf TransformStack
      */
     fromLocalToGlobal(point) {
 
-        if (!(point instanceof Point)) {
-            throw new Error(`point needs to be of instance ${Point.name}`);
+        if (!(point instanceof DOMPointReadOnly)) {
+            throw new Error(`point needs to be of instance DOMPoint`);
         }
 
-        let m = Matrix.identity(3);
-        m.translate(point.x, point.y);
+        const m = new DOMMatrix().translateSelf(point.x, point.y);
 
-        this.unapplyFromGlobalTransform(m);
+        this.toGlobalSpace(m);
 
         // adjust x and y according to ancestor element offset
-        let ancestor = this.getAncesterElementWithoutTransformer();
-        let {
-          left,
-            top
-        } = ancestor.getBoundingClientRect();
-        let x = left ? m.tx + left : m.tx;
-        let y = top ? m.ty + top : m.ty;
+        const { left, top } = this.getAncestorElementWithoutTransformer().getBoundingClientRect();
 
-        return new Point(x, y);
+        return new DOMPoint(m.e + left, m.f + top);
     }
 
     /**
@@ -405,16 +395,15 @@ export default class Transformer {
      */
     fromGlobalToLocalDelta(deltaPoint) {
 
-        if (!(deltaPoint instanceof Point)) {
-            throw new Error(`delta point needs to be of instance ${Point.name}`);
+        if (!(deltaPoint instanceof DOMPointReadOnly)) {
+            throw new Error(`delta point needs to be of instance DOMPoint`);
         }
 
-        const allTransforms = this.getTransformHierarchy();
+        const m = new DOMMatrix().translateSelf(deltaPoint.x, deltaPoint.y);
 
-        let m = Matrix.identity(3);
-        m.translate(deltaPoint.x, deltaPoint.y);
-
-        allTransforms.forEach(({
+        // A delta is direction-and-magnitude only, so translation is deliberately not
+        // undone here — only scale and rotation affect it.
+        this.getTransformHierarchy().forEach(({
           transformer,
             renderTransform
         }) => {
@@ -424,109 +413,73 @@ export default class Transformer {
                 transformer._transforms.unapply(m, ScaleTransform);
                 transformer._transforms.unapply(m, RotateTransform);
             }
+
+            // Undo render transforms. Without this, a child's pan delta is computed
+            // against a stale parent while a parent gesture is still in flight.
+            if (renderTransform) {
+                renderTransform.unapply(m, ScaleTransform);
+                renderTransform.unapply(m, RotateTransform);
+            }
         });
 
-        return new Point(m.tx, m.ty);
+        return new DOMPoint(m.e, m.f);
     }
 
     /**
-     * tbd.
-     * 
+     * This element's own rotation, in degrees, ignoring its ancestors.
+     *
      * @readonly
-     * 
+     * @returns {Number} The local rotation in degrees.
+     *
      * @memberOf Transformer
      */
     get localRotation() {
-        let m = Matrix.identity(3);
-        this.applyToLocalTransform(m, RotateTransform);
-        return m.angle;
+        const m = new DOMMatrix();
+        this.applyLocalTransforms(m, RotateTransform);
+        return rotationOf(m);
     }
 
     /**
-     * tbd.
-     * 
+     * This element's rotation in global space, accumulated down the hierarchy.
+     *
      * @readonly
-     * 
+     * @returns {Number} The global rotation in degrees.
+     *
      * @memberOf Transformer
      */
     get globalRotation() {
-        let m = Matrix.identity(3);
-        this.applyToGlobalTransform(m, RotateTransform);
-        return m.angle;
+        const m = new DOMMatrix();
+        this.toLocalSpace(m, RotateTransform);
+        return rotationOf(m);
     }
 
     /**
-     * tbd.
-     * 
+     * This element's own scale, ignoring its ancestors.
+     *
      * @readonly
-     * 
+     * @returns {DOMPoint} The local scale as x/y.
+     *
      * @memberOf Transformer
      */
     get localScale() {
-        let m = Matrix.identity(3);
-        this.applyToLocalTransform(m, ScaleTransform);
-        return new Point(m.scaleX, m.scaleY);
+        const m = new DOMMatrix();
+        this.applyLocalTransforms(m, ScaleTransform);
+        // Only scale transforms were applied, so a and d are the scale factors.
+        return new DOMPoint(m.a, m.d);
     }
 
     /**
-     * tbd.
-     * 
+     * This element's scale in global space, accumulated down the hierarchy.
+     *
      * @readonly
-     * 
+     * @returns {DOMPoint} The global scale as x/y.
+     *
      * @memberOf Transformer
      */
     get globalScale() {
-        let m = Matrix.identity(3);
-        this.applyToGlobalTransform(m, ScaleTransform);
-        return new Point(m.scaleX, m.scaleY);
-    }
-
-    /**
-     * tbd.
-     * 
-     * @readonly
-     * 
-     * @memberOf Transformer
-     */
-    get globalScaleTest() {
-        let m = Matrix.identity(3);
-        m.scale(1, 1);
-
-        const allTransformers = [];
-
-        // Also collect transforms of parents.
-        let parent = this.element;
-        do {
-            if (parent.transformer) {
-                allTransformers.push({
-                    transformer: parent.transformer,
-                    renderTransform: parent.renderTransform
-                });
-            }
-        }
-        while ((parent = parent.parentElement) !== null);
-
-        // Apply all transforms in reverse order.
-        allTransformers.reverse().forEach(({
-          transformer,
-            renderTransform
-        }) => {
-
-            // Undo main transforms.
-            if (transformer) {
-                transformer._transforms.apply(m, ScaleTransform);
-            }
-
-            // Undo render transforms.
-            if (renderTransform) {
-                renderTransform.apply(m, ScaleTransform);
-            }
-        });
-
-        const scaleX = m.a;
-        const scaleY = m.d;
-
-        return new Point(scaleX, scaleY);
+        const m = new DOMMatrix();
+        this.toLocalSpace(m, ScaleTransform);
+        return new DOMPoint(m.a, m.d);
     }
 
     /**

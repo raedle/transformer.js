@@ -1,9 +1,8 @@
-import Matrix from '../utils/matrix';
 import Transform from './transform';
 
 /**
  * The scale transform.
- * 
+ *
  * @class ScaleTransform
  * @extends {Transform}
  */
@@ -11,10 +10,10 @@ export default class ScaleTransform extends Transform {
 
     /**
      * Creates an instance of ScaleTransform. It will scale a matrix by x and y.
-     * 
-     * @param {any} x The scale factor in x.
-     * @param {any} y The scale factor in y.
-     * 
+     *
+     * @param {Number} x The scale factor in x.
+     * @param {Number} y The scale factor in y.
+     *
      * @memberOf ScaleTransform
      */
     constructor(x = 1.0, y = 1.0) {
@@ -26,38 +25,30 @@ export default class ScaleTransform extends Transform {
         this.x = x;
         this.y = y;
 
-        this.matrix = new Matrix([
-            [x, 0, 0],
-            [0, y, 0],
-            [0, 0, 1],
-        ]);
+        this.matrix = new DOMMatrix().scaleSelf(x, y);
     }
 
     get inverse() {
-        return ScaleTransform.from(this.matrix.inverse);
+        return this.copyCenterPointTo(ScaleTransform.from(this.inverseMatrix()));
     }
 
     update(matrix) {
 
-        if (!(matrix instanceof Matrix)) {
-            throw new Error(`matrix needs to be of type ${Matrix.name}`);
+        if (!(matrix instanceof DOMMatrixReadOnly)) {
+            throw new Error(`matrix needs to be of type DOMMatrix`);
         }
 
-        const M = matrix;
-
-        // http://math.stackexchange.com/questions/13150/extracting-rotation-scale-values-from-2d-transformation-matrix
-        // const sx = Math.sign(M.a) * Math.sqrt(Math.pow(M.a, 2) + Math.pow(M.b, 2));
-        // const sy = Math.sign(M.d) * Math.sqrt(Math.pow(M.c, 2) + Math.pow(M.d, 2));
-
-        const sx = Math.sqrt(Math.pow(M.a, 2) + Math.pow(M.b, 2));
-        const sy = Math.sqrt(Math.pow(M.c, 2) + Math.pow(M.d, 2));
-
-        this.set(sx, sy);
+        // Column norms. This is a QR-style decomposition without the off-diagonal
+        // correction, so it is exact only for T*R*S -- any shear is folded into sy.
+        this.set(
+            Math.hypot(matrix.a, matrix.b),
+            Math.hypot(matrix.c, matrix.d)
+        );
     }
 
     /**
      * Reset scale transform.
-     * 
+     *
      * @memberOf ScaleTransform
      */
     reset() {

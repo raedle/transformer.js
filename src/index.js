@@ -1,5 +1,5 @@
-import Point from './utils/point';
-import Matrix from './utils/matrix';
+import * as matrix from './utils/matrix';
+import Transform from './transforms/transform';
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
@@ -11,14 +11,21 @@ import { hammerize } from './extensions/hammerize';
 
 export {
     // utils
-    Point,
-    Matrix,
+    // Points and matrices are the platform's own DOMPoint / DOMMatrix; `matrix`
+    // holds the few helpers around them that this library needs.
+    matrix,
 
     // transforms
+    // Transform is exported so consumers can subclass it, and so it can be passed as
+    // the `type` filter to TransformGroup#apply.
+    Transform,
     TranslateTransform,
     RotateTransform,
     ScaleTransform,
     TransformGroup,
+
+    // core
+    Transformer,
 
     // extensions
     bind,

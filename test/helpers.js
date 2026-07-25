@@ -37,20 +37,18 @@ export function cleanup() {
 /**
  * Comparing whole matrices elementwise, with tolerance.
  *
- * Deliberately NOT an exact comparison: the current Matrix.multiply quantizes every
- * element to 3 decimals, and the planned DOMMatrix migration removes that. Asserting
- * exact values here would encode the quantization and break on that migration.
+ * Deliberately not an exact comparison: these are floats produced by trig, and
+ * asserting exact values would make the suite brittle.
  */
-export function expectMatrixClose(expect, actual, expected, precision = 2) {
-    const a = actual.matrix;
-    const b = expected.matrix;
-    expect(a.length).toBe(b.length);
+export function expectMatrixClose(expect, actual, expected, precision = 4) {
+    const a = actual.toFloat64Array();
+    const b = expected.toFloat64Array();
+    const tolerance = Math.pow(10, -precision);
+
     for (let i = 0; i < a.length; i++) {
-        for (let j = 0; j < a[i].length; j++) {
-            expect(
-                Math.abs(a[i][j] - b[i][j]),
-                `element [${i}][${j}]: got ${a[i][j]}, expected ${b[i][j]}`
-            ).toBeLessThan(Math.pow(10, -precision));
-        }
+        expect(
+            Math.abs(a[i] - b[i]),
+            `component ${i}: got ${a[i]}, expected ${b[i]}`
+        ).toBeLessThan(tolerance);
     }
 }

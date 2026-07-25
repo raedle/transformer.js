@@ -1,12 +1,9 @@
-import Point from '../utils/point';
 import TranslateTransform from '../transforms/translate-transform';
 import RotateTransform from '../transforms/rotate-transform';
 import ScaleTransform from '../transforms/scale-transform';
 import TransformGroup from '../transforms/transform-group';
 
 import { bind } from './bind';
-
-import Hammer from 'hammerjs';
 
 const hammerize = (obj, options) => {
 
@@ -90,7 +87,7 @@ const hammerize = (obj, options) => {
             // will transform these screen coordinates to canvas coordinates and with respect to an element's transform
             // and if necessary according to an element's transform hierarchy.
             const adjustCenterPoint = (point) => {
-                let p = new Point(point.x, point.y);
+                let p = new DOMPoint(point.x, point.y);
                 return obj.transformer.fromGlobalToLocal(p);
             };
 
@@ -125,7 +122,7 @@ const hammerize = (obj, options) => {
                     return;
                 }
 
-                let deltaPoint = new Point(event.deltaX, event.deltaY);
+                let deltaPoint = new DOMPoint(event.deltaX, event.deltaY);
                 deltaPoint = transformer.fromGlobalToLocalDelta(deltaPoint);
 
                 const newX = (translateTransform.x - prevPoint.x) + deltaPoint.x;

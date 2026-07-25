@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import Transformer from '../src/transformer';
-import Point from '../src/utils/point';
 import { el, cleanup } from './helpers';
 
 afterEach(cleanup);
@@ -11,15 +10,16 @@ describe('local <-> global coordinate conversion', () => {
         const node = el('rotate(30deg) translate(40px, 15px)');
         const t = new Transformer(node);
 
-        const local = t.fromGlobalToLocal(new Point(5, 7));
+        const local = t.fromGlobalToLocal(new DOMPoint(5, 7));
         const back = t.fromLocalToGlobal(local);
 
         expect(back.x).toBeCloseTo(5, 2);
         expect(back.y).toBeCloseTo(7, 2);
     });
 
-    // A1: unapplyFromGlobalTransform iterates getTransformHierarchy() root->leaf
-    // applying, producing leaf*...*root. The inverse of applyToGlobalTransform
+    // A1: toGlobalSpace (was unapplyFromGlobalTransform) iterated
+    // getTransformHierarchy() root->leaf applying, producing
+    // leaf*...*root. The inverse of toLocalSpace (was applyToGlobalTransform)
     // (which produces leaf^-1*...*root^-1) requires root*...*leaf, so the two are
     // not inverses once the hierarchy has more than one level AND the transforms
     // do not commute.
@@ -31,7 +31,7 @@ describe('local <-> global coordinate conversion', () => {
         new Transformer(root);
         const childTransformer = new Transformer(child);
 
-        const local = childTransformer.fromGlobalToLocal(new Point(5, 7));
+        const local = childTransformer.fromGlobalToLocal(new DOMPoint(5, 7));
         const back = childTransformer.fromLocalToGlobal(local);
 
         expect(back.x).toBeCloseTo(5, 2);
@@ -45,7 +45,7 @@ describe('local <-> global coordinate conversion', () => {
         new Transformer(root);
         const childTransformer = new Transformer(child);
 
-        const start = new Point(12, -4);
+        const start = new DOMPoint(12, -4);
         const back = childTransformer.fromLocalToGlobal(
             childTransformer.fromGlobalToLocal(start)
         );
