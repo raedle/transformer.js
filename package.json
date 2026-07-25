@@ -5,7 +5,7 @@
   "main": "dist/transformer.js",
   "module": "src/index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run build:lib && node --test test/*.test.js",
     "watch": "webpack --progress --watch",
     "start": "webpack-dev-server --config webpack.examples.js --open",
     "build": "webpack",
