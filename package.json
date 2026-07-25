@@ -31,7 +31,7 @@
     "transformation"
   ],
   "author": "Roman Radle",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/raedle/transformer.js/issues"
   },
