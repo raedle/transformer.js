@@ -1,5 +1,7 @@
 import Transformer from '../transformer';
 
+const pendingBindings = new WeakMap();
+
 const bind = (element, callback, debug) => {
 
     // check for Promise support
@@ -12,10 +14,14 @@ const bind = (element, callback, debug) => {
         return Promise.resolve(element.transformer);
     }
 
+    if (pendingBindings.has(element)) {
+        return pendingBindings.get(element);
+    }
+
     let transformer;
 
     // Create the transformer in the next task so applied styles are observable.
-    return new Promise(resolve => setTimeout(resolve, 0))
+    const binding = new Promise(resolve => setTimeout(resolve, 0))
         .then(() => {
             transformer = new Transformer(element, callback, debug);
             return transformer.reapplyTransforms();
@@ -26,7 +32,15 @@ const bind = (element, callback, debug) => {
                 delete element.transformer;
             }
             throw error;
+        })
+        .finally(() => {
+            if (pendingBindings.get(element) === binding) {
+                pendingBindings.delete(element);
+            }
         });
+
+    pendingBindings.set(element, binding);
+    return binding;
 };
 
 export { bind };

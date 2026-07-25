@@ -84,6 +84,27 @@ test('hammerize is single-instance and removes all integration state', async () 
     assert.equal(element.scaleTransform, undefined);
 });
 
+test('concurrent hammerize calls share one integration', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({ Hammer });
+    const element = createElement(createElement());
+
+    const firstBinding = api.hammerize(element);
+    const secondBinding = api.hammerize(element);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(animationFrames.length, 1);
+    animationFrames.shift()();
+
+    const [firstTransformer, secondTransformer] = await Promise.all([
+        firstBinding,
+        secondBinding
+    ]);
+    assert.equal(firstTransformer, secondTransformer);
+    assert.equal(Hammer.Manager.instances.length, 1);
+    assert.equal(element.eventListenerCount('wheel'), 1);
+    firstTransformer.destroy();
+});
+
 test('wheel input uses standard events and respects scale bounds', async () => {
     const Hammer = createHammer();
     const { animationFrames, api } = createBrowserEnvironment({ Hammer });

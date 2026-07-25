@@ -28,6 +28,26 @@ test('bind attaches a transformer and applies its initial matrix', async () => {
     assert.equal(element.style.transform, 'none');
 });
 
+test('concurrent bindings share one pending transformer', async () => {
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+
+    const firstBinding = api.bind(element);
+    const secondBinding = api.bind(element);
+
+    assert.equal(firstBinding, secondBinding);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(animationFrames.length, 1);
+    animationFrames.shift()();
+
+    const [firstTransformer, secondTransformer] = await Promise.all([
+        firstBinding,
+        secondBinding
+    ]);
+    assert.equal(firstTransformer, secondTransformer);
+    assert.equal(element.transformer, firstTransformer);
+});
+
 test('binding preserves arbitrary 2D affine matrices', async () => {
     const rawTransform = 'matrix(-1, 0.2, 0.5, 1, 10, 20)';
     const { animationFrames, api, window } = createBrowserEnvironment({
