@@ -125,3 +125,54 @@ test('binding preserves layout styles and accounts for transform origin', async 
     assert.equal(scaledPoint.x, 12);
     assert.equal(scaledPoint.y, 20);
 });
+
+test('updates in one animation frame share a resolving promise', async () => {
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+
+    transformer._matrixTransform.update(new api.Matrix([
+        [1, 0, 10],
+        [0, 1, 20],
+        [0, 0, 1]
+    ]));
+    const firstUpdate = transformer.reapplyTransforms();
+    transformer._matrixTransform.update(new api.Matrix([
+        [1, 0, 30],
+        [0, 1, 40],
+        [0, 0, 1]
+    ]));
+    const secondUpdate = transformer.reapplyTransforms();
+
+    assert.equal(firstUpdate, secondUpdate);
+    assert.equal(animationFrames.length, 1);
+    animationFrames.shift()();
+    const matrix = await secondUpdate;
+
+    assert.equal(matrix.tx, 30);
+    assert.equal(matrix.ty, 40);
+    assert.equal(element.style.transform, 'matrix(1, 0, 0, 1, 30, 40)');
+});
+
+test('an update callback failure rejects without blocking later updates', async () => {
+    let shouldThrow = true;
+    const { animationFrames, api } = createBrowserEnvironment();
+    const element = createElement(createElement());
+    const transformer = await finishBinding(api.bind(element), animationFrames);
+    transformer.callback = () => {
+        if (shouldThrow) {
+            throw new Error('callback failed');
+        }
+        return true;
+    };
+
+    const failedUpdate = transformer.reapplyTransforms();
+    const rejection = assert.rejects(failedUpdate, /callback failed/);
+    animationFrames.shift()();
+    await rejection;
+
+    shouldThrow = false;
+    const update = transformer.reapplyTransforms();
+    animationFrames.shift()();
+    await update;
+});

@@ -47,7 +47,8 @@ export default class Transformer {
         this.element = element;
         this.element.transformer = this;
         this.callback = callback;
-        this.updateInProgress = false;
+        this._updatePromise = null;
+        this._animationFrameId = null;
         this._transformOrigin = this.getTransformOrigin();
 
         let matrix = this.getTransformMatrix();
@@ -133,11 +134,9 @@ export default class Transformer {
         if (updateElementsTransform) {
             // Update element transform.
             return this.updateElement();
-        } else {
-            return new Promise((resolve, reject) => {
-                resolve();
-            });
         }
+
+        return Promise.resolve(this.elementMatrix);
     }
 
     /**
@@ -203,37 +202,37 @@ export default class Transformer {
      * @memberOf TransformStack
      */
     updateElement() {
+        if (this._updatePromise) {
+            return this._updatePromise;
+        }
 
-        return new Promise((resolve, reject) => {
+        this._updatePromise = new Promise((resolve, reject) => {
+            this._animationFrameId = window.requestAnimationFrame(() => {
+                try {
+                    const updateElementTransform = () => {
+                        const elementTransform = this.elementMatrix.toCss();
+                        this.setCssTransform(elementTransform);
+                    };
 
-            if (this.updateInProgress) {
-                // reject(`update already in progress`);
-                // resolve(this.elementMatrix);
-                return;
-            }
-
-            window.requestAnimationFrame(() => {
-
-                const updateElementTransform = () => {
-                    let elementTransform = this.elementMatrix.toCss();
-                    this.setCssTransform(elementTransform);
-                };
-
-                if (typeof this.callback === 'function') {
-                    if (this.callback.call(this, this.elementMatrix)) {
+                    if (typeof this.callback === 'function') {
+                        if (this.callback.call(this, this.elementMatrix)) {
+                            updateElementTransform();
+                        }
+                    } else {
                         updateElementTransform();
                     }
-                } else {
-                    updateElementTransform();
+
+                    resolve(this.elementMatrix);
+                } catch (error) {
+                    reject(error);
+                } finally {
+                    this._updatePromise = null;
+                    this._animationFrameId = null;
                 }
-
-                this.updateInProgress = false;
-
-                resolve(this.elementMatrix);
             });
-
-            this.updateInProgress = true;
         });
+
+        return this._updatePromise;
     }
 
     /**
