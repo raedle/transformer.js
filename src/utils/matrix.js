@@ -76,6 +76,23 @@ export function shear(factor) {
 /**
  * Reads a DOM element's current transform as a DOMMatrix.
  *
+ * PRECISION LIMIT. `getComputedStyle().transform` is a SERIALIZATION, and browsers
+ * emit only about six significant digits. Reading a transform back out of the DOM
+ * therefore snaps it to a coarse grid:
+ *
+ *   |translate| 1e5 px -> ~0.22 px error
+ *   |translate| 1e6 px -> ~2.2 px
+ *   |translate| 1e8 px -> ~220 px
+ *
+ * WebKit is worse for very small scales, using six DECIMAL places rather than six
+ * significant digits: a scale of 1.2e-7 reads back as exactly 0.
+ *
+ * The snap is idempotent -- reading, recomposing and writing repeatedly converges
+ * after one cycle rather than drifting -- and the library only reads here, in the
+ * constructor. `complete()` deliberately commits from the composed matrix instead of
+ * re-reading. But any consumer that persists a transform through the DOM and restores
+ * it inherits this limit, which is what caps usable panning at roughly 2.8e5 px.
+ *
  * @param {Element} element A DOM element (HTMLElement or SVGElement).
  * @returns {DOMMatrix} The element's transform, or identity if it has none.
  */
@@ -131,12 +148,43 @@ export function toCss(matrix) {
  * @returns {Boolean} True when every element matches within epsilon.
  */
 export function equals(a, b, epsilon = EPSILON) {
-    const av = a.toFloat64Array();
-    const bv = b.toFloat64Array();
+    // The tolerance is RELATIVE, and split between the linear part and the translation
+    // because they carry different units: a-d are dimensionless, e/f are pixels.
+    //
+    // A single absolute epsilon fails at both ends. Too loose when zoomed out: it
+    // called A and 1.5*A equal for any scale below 1e-9, i.e. it could not distinguish
+    // matrices differing by 50%. Too tight when panned far out: at a translation of
+    // 1e6 px, no round-trip could ever be confirmed equal.
+    const linearScale = Math.max(
+        Math.hypot(a.a, a.b), Math.hypot(a.c, a.d),
+        Math.hypot(b.a, b.b), Math.hypot(b.c, b.d),
+        Number.MIN_VALUE
+    );
 
-    for (let i = 0; i < av.length; i++) {
-        if (Math.abs(av[i] - bv[i]) > epsilon) {
-            return false;
+    const translationScale = Math.max(
+        Math.abs(a.e), Math.abs(a.f), Math.abs(b.e), Math.abs(b.f),
+        linearScale
+    );
+
+    const linearTolerance = epsilon * linearScale;
+    const translationTolerance = epsilon * translationScale;
+
+    if (Math.abs(a.a - b.a) > linearTolerance) return false;
+    if (Math.abs(a.b - b.b) > linearTolerance) return false;
+    if (Math.abs(a.c - b.c) > linearTolerance) return false;
+    if (Math.abs(a.d - b.d) > linearTolerance) return false;
+    if (Math.abs(a.e - b.e) > translationTolerance) return false;
+    if (Math.abs(a.f - b.f) > translationTolerance) return false;
+
+    // 2D matrices are equal at this point; a 3D one still needs its z terms compared.
+    if (!a.is2D || !b.is2D) {
+        const av = a.toFloat64Array();
+        const bv = b.toFloat64Array();
+
+        for (let i = 0; i < av.length; i++) {
+            if (Math.abs(av[i] - bv[i]) > translationTolerance) {
+                return false;
+            }
         }
     }
 

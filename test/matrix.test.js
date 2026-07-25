@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { fromElement, toCss, equals, isInvertible, rotationOf, decompose, translation, scaling, rotation, shear } from '../src/utils/matrix';
+import ScaleTransform from '../src/transforms/scale-transform';
 import { el, cleanup } from './helpers';
 
 afterEach(cleanup);
@@ -185,5 +186,55 @@ describe('float64 precision', () => {
             expect(Math.abs(decomposed.scaleX - scale) / scale).toBeLessThan(1e-12);
             expect(decomposed.rotation).toBeCloseTo(23, 9);
         }
+    });
+});
+
+describe('numerical guard rails', () => {
+
+    // Once a scale underflows to zero the matrix has no linear part, decompose() takes
+    // its scaleX === 0 branch, and rotation is unrecoverable (atan2(0,0) is 0). The
+    // element also cannot be zoomed back, since every later pinch multiplies by zero.
+    it('clamps scale away from zero so state stays recoverable', () => {
+        const scale = new ScaleTransform();
+
+        scale.set(0, 0);
+        expect(scale.x).toBeGreaterThan(0);
+        expect(decompose(scale.matrix).scaleX).toBeGreaterThan(0);
+
+        // Recoverable: multiplying back up works.
+        scale.set(scale.x * 1e20, scale.y * 1e20);
+        expect(scale.x).toBeGreaterThan(0);
+    });
+
+    it('preserves the sign of a clamped scale, so reflections survive', () => {
+        const scale = new ScaleTransform();
+        scale.set(-1e-40, 1e-40);
+
+        expect(scale.x).toBeLessThan(0);
+        expect(scale.y).toBeGreaterThan(0);
+    });
+
+    it('clamps a non-finite scale rather than propagating NaN', () => {
+        const scale = new ScaleTransform();
+        scale.set(Infinity, -Infinity);
+
+        expect(Number.isFinite(scale.x)).toBe(true);
+        expect(Number.isFinite(scale.y)).toBe(true);
+    });
+
+    // equals used an absolute epsilon over components with different units.
+    it('distinguishes matrices that differ proportionally when zoomed out', () => {
+        const tiny = scaling(1e-9, 1e-9);
+        const halfAgain = scaling(1.5e-9, 1.5e-9);
+
+        // The old absolute epsilon called these equal.
+        expect(equals(tiny, halfAgain)).toBe(false);
+    });
+
+    it('still confirms a round-trip at a large translation', () => {
+        const far = translation(1e6, -1e6);
+        const alsoFar = translation(1e6 + 1e-6, -1e6);
+
+        expect(equals(far, alsoFar)).toBe(true);
     });
 });

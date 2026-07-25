@@ -1,6 +1,34 @@
 import Transform from './transform';
 import { decompose, scaling } from '../utils/matrix';
 
+/*
+ * Scale is clamped to this magnitude range.
+ *
+ * Not arbitrary caution: once a scale underflows to zero the matrix has no linear
+ * part left, decompose() takes its scaleX === 0 branch, and rotation is gone for
+ * good (atan2(0, 0) is 0 — the information is not recoverable). The element then
+ * cannot be zoomed back either, since every later pinch multiplies by zero. A user
+ * holding wheel-out for a few thousand notches reaches this.
+ *
+ * The bounds sit far outside any usable zoom, so clamping is invisible in practice —
+ * 1e-30 already renders identically to zero — but it keeps the state recoverable.
+ */
+const MIN_SCALE = 1e-30;
+const MAX_SCALE = 1e30;
+
+/**
+ * Clamps a scale factor's magnitude while preserving its sign, so reflections survive.
+ */
+function clampScale(value) {
+    if (!Number.isFinite(value)) {
+        return value < 0 ? -MAX_SCALE : MAX_SCALE;
+    }
+
+    const magnitude = Math.min(Math.max(Math.abs(value), MIN_SCALE), MAX_SCALE);
+
+    return value < 0 ? -magnitude : magnitude;
+}
+
 /**
  * The scale transform.
  *
@@ -23,10 +51,10 @@ export default class ScaleTransform extends Transform {
     }
 
     set(x, y) {
-        this.x = x;
-        this.y = y;
+        this.x = clampScale(x);
+        this.y = clampScale(y);
 
-        this.matrix = scaling(x, y);
+        this.matrix = scaling(this.x, this.y);
     }
 
     get inverse() {
