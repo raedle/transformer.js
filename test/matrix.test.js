@@ -6,6 +6,20 @@ const {
     matrixValues
 } = require('./helpers/browser-environment');
 
+function assertMatrixClose(actual, expected, epsilon = 1e-12) {
+    const actualValues = matrixValues(actual);
+    const expectedValues = matrixValues(expected);
+
+    expectedValues.forEach((row, rowIndex) => {
+        row.forEach((value, columnIndex) => {
+            assert.ok(
+                Math.abs(actualValues[rowIndex][columnIndex] - value) < epsilon,
+                `matrix value at ${rowIndex},${columnIndex} differs`
+            );
+        });
+    });
+}
+
 test('the browser bundle exposes the documented transform primitives', () => {
     const { api } = createBrowserEnvironment();
 
@@ -30,7 +44,7 @@ test('matrix composition and inversion round trip', () => {
     matrix.scale(2, 3);
 
     const product = matrix.multiply(matrix.inverse);
-    assert.deepEqual(matrixValues(product), matrixValues(api.Matrix.identity(3)));
+    assertMatrixClose(product, api.Matrix.identity(3));
 });
 
 test('transform groups apply and unapply their transforms', () => {
@@ -44,7 +58,7 @@ test('transform groups apply and unapply their transforms', () => {
     group.apply(matrix);
     group.unapply(matrix);
 
-    assert.deepEqual(matrixValues(matrix), matrixValues(api.Matrix.identity(3)));
+    assertMatrixClose(matrix, api.Matrix.identity(3));
 });
 
 test('matrix3d values are parsed without treating the function name as data', () => {
@@ -103,4 +117,15 @@ test('matrix construction rejects empty, ragged, and non-numeric data', () => {
     assert.throws(() => new api.Matrix([]), /at least one row and column/);
     assert.throws(() => new api.Matrix([[1], [2, 3]]), /equal length/);
     assert.throws(() => new api.Matrix([[1, '2']]), /finite numbers/);
+});
+
+test('repeated operations retain enough precision for interactive transforms', () => {
+    const { api } = createBrowserEnvironment();
+    const matrix = api.Matrix.identity(3);
+
+    for (let index = 0; index < 1000; index += 1) {
+        matrix.rotate(0.1);
+    }
+
+    assert.ok(Math.abs(matrix.angle - 100) < 1e-10);
 });

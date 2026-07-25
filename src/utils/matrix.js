@@ -128,7 +128,7 @@ export default class Matrix {
      * 
      * @memberOf Matrix
      */
-    translate(tx, ty, truncate = true) {
+    translate(tx, ty, truncate = false) {
         const M = this.multiply(new Matrix([
             [1, 0, tx],
             [0, 1, ty],
@@ -145,7 +145,7 @@ export default class Matrix {
      * 
      * @memberOf Matrix
      */
-    rotate(angle, truncate = true) {
+    rotate(angle, truncate = false) {
         const rad = angle * (Math.PI / 180);
         const costheta = Math.cos(rad);
         const sintheta = Math.sin(rad);
@@ -167,7 +167,7 @@ export default class Matrix {
      * 
      * @memberOf Matrix
      */
-    scale(sx, sy, truncate = true) {
+    scale(sx, sy, truncate = false) {
         const M = this.multiply(new Matrix([
             [sx, 0, 0],
             [0, sy, 0],
@@ -185,7 +185,7 @@ export default class Matrix {
      * 
      * @memberOf Matrix
      */
-    skew(degX, degY, truncate = true) {
+    skew(degX, degY, truncate = false) {
         const radX = degX * (Math.PI / 180);
         const radY = degY * (Math.PI / 180);
         const x = Math.tan(radX);
@@ -210,7 +210,7 @@ export default class Matrix {
      * 
      * @memberOf Matrix
      */
-    multiply(M, truncate = true) {
+    multiply(M, truncate = false) {
         if (!(M instanceof Matrix)) {
             throw new Error(`matrix needs to be of type ${Matrix.name}`);
         }
@@ -273,113 +273,51 @@ export default class Matrix {
      * @memberOf Matrix
      */
     get inverse() {
-        // I use Guassian Elimination to calculate the inverse:
-        // (1) 'augment' the matrix (left) by the identity (on the right)
-        // (2) Turn the matrix on the left into the identity by elemetry row ops
-        // (3) The matrix on the right is the inverse (was the identity matrix)
-        // There are 3 elemtary row ops: (I combine b and c in my code)
-        // (a) Swap 2 rows
-        // (b) Multiply a row by a scalar
-        // (c) Add 2 rows
-
-        const M = this.matrix;
-
-        //if the matrix isn't square: exit (error)
-        if (M.length !== M[0].length) {
+        if (this.rows !== this.columns) {
             throw new Error(`matrix is not squared`);
         }
 
-        //create the identity matrix (I), and a copy (C) of the original
-        var i = 0,
-            ii = 0,
-            j = 0,
-            dim = M.length,
-            e = 0;
-            // t = 0;
-        var I = [],
-            C = [];
-        for (i = 0; i < dim; i += 1) {
-            // Create the row
-            I[I.length] = [];
-            C[C.length] = [];
-            for (j = 0; j < dim; j += 1) {
+        const dimension = this.rows;
+        const working = this.matrix.map(row => row.slice());
+        const inverse = Matrix.identity(dimension).matrix;
 
-                //if we're on the diagonal, put a 1 (for identity)
-                if (i == j) {
-                    I[i][j] = 1;
-                } else {
-                    I[i][j] = 0;
-                }
-
-                // Also, make the copy of the original
-                C[i][j] = M[i][j];
-            }
-        }
-
-        // Perform elementary row operations
-        for (i = 0; i < dim; i += 1) {
-            // get the element e on the diagonal
-            e = C[i][i];
-
-            // if we have a 0 on the diagonal (we'll need to swap with a lower row)
-            if (e == 0) {
-                //look through every row below the i'th row
-                for (ii = i + 1; ii < dim; ii += 1) {
-                    //if the ii'th row has a non-0 in the i'th col
-                    if (C[ii][i] != 0) {
-                        //it would make the diagonal have a non-0 so swap it
-                        for (j = 0; j < dim; j++) {
-                            e = C[i][j]; //temp store i'th row
-                            C[i][j] = C[ii][j]; //replace i'th row by ii'th
-                            C[ii][j] = e; //repace ii'th by temp
-                            e = I[i][j]; //temp store i'th row
-                            I[i][j] = I[ii][j]; //replace i'th row by ii'th
-                            I[ii][j] = e; //repace ii'th by temp
-                        }
-                        //don't bother checking other rows since we've swapped
-                        break;
-                    }
-                }
-                //get the new diagonal
-                e = C[i][i];
-                //if it's still 0, not invertable (error)
-                if (e == 0) {
-                    throw new Error(`matrix is not invertable`);
+        for (let column = 0; column < dimension; column += 1) {
+            let pivotRow = column;
+            for (let row = column + 1; row < dimension; row += 1) {
+                if (Math.abs(working[row][column]) > Math.abs(working[pivotRow][column])) {
+                    pivotRow = row;
                 }
             }
 
-            // Scale this row down by e (so we have a 1 on the diagonal)
-            for (j = 0; j < dim; j++) {
-                C[i][j] = C[i][j] / e; //apply to original matrix
-                I[i][j] = I[i][j] / e; //apply to identity
+            if (working[pivotRow][column] === 0) {
+                throw new Error(`matrix is not invertible`);
             }
 
-            // Subtract this row (scaled appropriately for each row) from ALL of
-            // the other rows so that there will be 0's in this column in the
-            // rows above and below this one
-            for (ii = 0; ii < dim; ii++) {
-                // Only apply to other rows (we want a 1 on the diagonal)
-                if (ii == i) {
+            if (pivotRow !== column) {
+                [working[column], working[pivotRow]] = [working[pivotRow], working[column]];
+                [inverse[column], inverse[pivotRow]] = [inverse[pivotRow], inverse[column]];
+            }
+
+            const pivot = working[column][column];
+            for (let index = 0; index < dimension; index += 1) {
+                working[column][index] /= pivot;
+                inverse[column][index] /= pivot;
+            }
+
+            for (let row = 0; row < dimension; row += 1) {
+                if (row === column) {
                     continue;
                 }
 
-                // We want to change this element to 0
-                e = C[ii][i];
-
-                // Subtract (the row above(or below) scaled by e) from (the
-                // current row) but start at the i'th column and assume all the
-                // stuff left of diagonal is 0 (which it should be if we made this
-                // algorithm correctly)
-                for (j = 0; j < dim; j++) {
-                    C[ii][j] -= e * C[i][j]; //apply to original matrix
-                    I[ii][j] -= e * I[i][j]; //apply to identity
+                const factor = working[row][column];
+                for (let index = 0; index < dimension; index += 1) {
+                    working[row][index] -= factor * working[column][index];
+                    inverse[row][index] -= factor * inverse[column][index];
                 }
             }
         }
 
-        //we've done all operations, C should be the identity
-        //matrix I should be the inverse:
-        return new Matrix(I);
+        return new Matrix(inverse);
     }
 
     toJSON() {
@@ -399,7 +337,7 @@ export default class Matrix {
      * 
      * @memberOf Matrix
      */
-    toCss(fixed = true) {
+    toCss(fixed = false) {
 
         const M = this.matrix;
 
