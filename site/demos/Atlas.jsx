@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
-import { centreWorld, cull, el, spiral } from './scene.js';
+import { boot, centreWorld, cull, el, spiral } from './scene.js';
 
 import ownSource from './Atlas.jsx?raw';
 import sceneSource from './scene.js?raw';
@@ -35,7 +35,7 @@ export function Atlas({ demo }) {
         const items = [];
         itemsRef.current = items;
 
-        const boot = async () => {
+        const setup = async () => {
             const worldTransformer = await interactive(world, {
                 callback() {
                     // The documented veto hook, used here as a change notification:
@@ -71,7 +71,7 @@ export function Atlas({ demo }) {
             });
         };
 
-        boot();
+        boot(setup, () => disposed);
 
         const onDown = (event) => {
             const plate = event.target.closest('.plate');

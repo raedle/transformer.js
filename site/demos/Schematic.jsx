@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
 
+import { boot } from './scene.js';
+
 import ownSource from './Schematic.jsx?raw';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -75,12 +77,12 @@ export function Schematic({ demo }) {
         stage.appendChild(svg);
 
         let disposed = false;
-        (async () => {
+        boot(async () => {
             const rootTransformer = await interactive(root);
             if (disposed) return;
             rootRef.current = rootTransformer;
             await Promise.all(groups.map((g) => interactive(g.node)));
-        })();
+        }, () => disposed);
 
         const onDown = (event) => {
             const g = event.target.closest('g.node');

@@ -68,3 +68,21 @@ export function trackCrosshair(mark, transformer) {
     if (!m || !mark) return;
     mark.style.transform = `translate(${m.e}px, ${m.f}px)`;
 }
+
+/**
+ * Runs a demo's async setup, swallowing the one rejection that is expected.
+ *
+ * React StrictMode mounts an effect, cleans it up, and mounts again. bind() defers
+ * construction to a batched flush, so the first mount's elements are already detached
+ * by the time it runs and the Transformer constructor rejects with "Element has no
+ * parent element". That is correct behaviour from the library and noise from the demo,
+ * so it is swallowed only when this run has already been disposed.
+ */
+export function boot(run, isDisposed) {
+    Promise.resolve()
+        .then(run)
+        .catch((error) => {
+            if (isDisposed()) return;
+            throw error;
+        });
+}

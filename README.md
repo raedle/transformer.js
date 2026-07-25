@@ -71,6 +71,10 @@ panel. React and Astryx are devDependencies of the site only: `files` in package
 ships nothing but the two library bundles, so **the published package keeps zero
 runtime dependencies**.
 
+The theme is defined in `site/theme.js` and compiled to `site/calibration-manual.{js,css}`
+by `npm run build:theme`. The generated files are checked in, so a clean clone builds
+without needing the Astryx CLI — but re-run that script after editing `theme.js`.
+
 ## Tests
 
 Run `npm test`. The suite runs in a real browser (Chromium, via Vitest browser mode)

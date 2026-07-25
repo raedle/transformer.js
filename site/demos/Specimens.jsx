@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
-import { el } from './scene.js';
+import { boot, el } from './scene.js';
 
 import ownSource from './Specimens.jsx?raw';
 
@@ -46,7 +46,7 @@ export function Specimens({ demo }) {
         cardsRef.current = cards;
 
         let disposed = false;
-        (async () => {
+        boot(async () => {
             const trayTransformer = await interactive(tray);
             if (disposed) return;
             trayTransformer._translateTransform.set(
@@ -54,7 +54,7 @@ export function Specimens({ demo }) {
             );
             trayTransformer.reapplyTransforms();
             await Promise.all(cards.map((c) => interactive(c.node)));
-        })();
+        }, () => disposed);
 
         const active = new Set();
         const sync = () => setPointers(active.size);

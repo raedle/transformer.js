@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
-import { centreWorld, el } from './scene.js';
+import { boot, centreWorld, el } from './scene.js';
 
 import ownSource from './Plate.jsx?raw';
 
@@ -42,11 +42,12 @@ export function Plate({ demo }) {
         stage.appendChild(world);
 
         let disposed = false;
-        interactive(world).then((t) => {
-            if (disposed) { return; }
+        boot(async () => {
+            const t = await interactive(world);
+            if (disposed) return;
             worldRef.current = t;
             centreWorld(t, stage);
-        });
+        }, () => disposed);
 
         return () => {
             disposed = true;

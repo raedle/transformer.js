@@ -1,5 +1,8 @@
 import { Theme } from '@astryxdesign/core';
-import { calibrationTheme } from './theme.js';
+// Pre-built by `astryx theme build site/theme.js`. Editing theme.js requires
+// re-running that command; the generated files are checked in so a clean clone
+// builds without the CLI.
+import { calibrationManualTheme } from './calibration-manual.js';
 import { DEMOS, Header, useColorMode, useRoute } from './chrome.jsx';
 import { Overview } from './Overview.jsx';
 
@@ -21,7 +24,7 @@ export function App() {
     const Page = demo && PAGES[demo.slug];
 
     return (
-        <Theme theme={calibrationTheme} mode={mode}>
+        <Theme theme={calibrationManualTheme} mode={mode}>
             {/*
               * Astryx's Theme wrapper sets `color-scheme: light dark` on itself, which
               * overrides anything set on <html>. Since every token is a CSS light-dark()

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../src/index.js';
 import Transformer from '../src/transformer.js';
 import { Band, DEMOS, Footer, Readout, useGestureCost, useTicker } from './chrome.jsx';
-import { el, spiral } from './demos/scene.js';
+import { boot, el, spiral } from './demos/scene.js';
 
 const API = [
     ['interactive(element, options)', 'Promise<Transformer>',
@@ -59,7 +59,7 @@ function Hero() {
         }
 
         let disposed = false;
-        (async () => {
+        boot(async () => {
             const worldTransformer = await interactive(world);
             if (disposed) return;
             worldRef.current = worldTransformer;
@@ -68,7 +68,7 @@ function Hero() {
             );
             worldTransformer.reapplyTransforms();
             await Promise.all(nodes.map((n) => interactive(n)));
-        })();
+        }, () => disposed);
 
         return () => {
             disposed = true;

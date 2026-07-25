@@ -100,10 +100,8 @@ export const calibrationTheme = defineTheme({
         '--cm-sans': [SANS, SANS]
     },
 
-    components: {
-        // Square-ish, hairline-bordered controls: instrument panel, not marketing page.
-        button: {
-            root: { borderRadius: '4px', fontWeight: '600' }
-        }
-    }
+    // No component overrides. An earlier version set `button: { root: {...} }`, which
+    // `astryx theme build` rejects — the valid keys are variant and size, so it was
+    // silently ignored at runtime. The radius scale above already produces the square
+    // geometry that override was reaching for.
 });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
-import { el } from './scene.js';
+import { boot, el } from './scene.js';
 
 import ownSource from './Orrery.jsx?raw';
 
@@ -42,7 +42,7 @@ export function Orrery({ demo }) {
         }
 
         let disposed = false;
-        (async () => {
+        boot(async () => {
             const started = performance.now();
             const rootTransformer = await interactive(root);
             if (disposed) return;
@@ -54,7 +54,7 @@ export function Orrery({ demo }) {
             if (disposed) return;
             setBind(`${(performance.now() - started).toFixed(0)} ms`);
             leafRef.current = rings[rings.length - 1].transformer;
-        })();
+        }, () => disposed);
 
         return () => {
             disposed = true;

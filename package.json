@@ -31,7 +31,8 @@
     "build": "npm run clean && npm run build:site && npm run build:lib",
     "build:lib": "vite build --config vite.lib.config.mjs",
     "build:site": "vite build",
-    "deploy": "npm run build && gh-pages -d dist"
+    "deploy": "npm run build && gh-pages -d dist",
+    "build:theme": "astryx theme build site/theme.js"
   },
   "repository": {
     "type": "git",
@@ -56,6 +57,7 @@
   },
   "homepage": "https://github.com/raedle/transformer.js#readme",
   "devDependencies": {
+    "@astryxdesign/cli": "^0.1.8",
     "@astryxdesign/core": "^0.1.8",
     "@eslint/js": "^10.0.1",
     "@stylexjs/stylex": "^0.19.0",
