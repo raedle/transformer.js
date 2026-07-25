@@ -145,3 +145,84 @@ describe('absolute coordinate conversion', () => {
         expect(a.y).toBeCloseTo(b.y, 6);
     });
 });
+
+/**
+ * SVG geometry.
+ *
+ * A viewBox maps user units to pixels, and that mapping sits between an element and
+ * its ancestors exactly like an HTML layout offset. Reading only the element's own
+ * transform missed it entirely: a viewBox of `0 0 100 100` rendered at 400px reported
+ * a scale of 1 instead of 4, so every conversion was out by that factor.
+ *
+ * offsetLeft/offsetParent do not exist on SVGElement, so the HTML path also produced
+ * NaN here. getScreenCTM covers both.
+ */
+describe('SVG coordinate conversion', () => {
+
+    function svgScene(viewBox, size) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', viewBox);
+        svg.style.cssText = `position:absolute;left:0;top:0;width:${size}px;height:${size}px`;
+
+        const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        group.setAttribute('transform', 'translate(10,10)');
+
+        const marker = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        marker.setAttribute('width', '1');
+        marker.setAttribute('height', '1');
+
+        group.appendChild(marker);
+        svg.appendChild(group);
+        document.body.appendChild(svg);
+
+        return { svg, group, marker };
+    }
+
+    it('accounts for viewBox scaling', () => {
+        const { svg, group, marker } = svgScene('0 0 100 100', 400);
+
+        try {
+            const transformer = new Transformer(group);
+            const truth = marker.getBoundingClientRect();
+            const actual = transformer.fromLocalToGlobal(new DOMPoint(0, 0));
+
+            // User (10,10) under a 4x viewBox lands at client (40,40).
+            expect(truth.left).toBeCloseTo(40, 1);
+            expect(actual.x).toBeCloseTo(truth.left, 1);
+            expect(actual.y).toBeCloseTo(truth.top, 1);
+        } finally {
+            svg.remove();
+        }
+    });
+
+    it('scales a delta by the viewBox factor', () => {
+        const { svg, group } = svgScene('0 0 100 100', 400);
+
+        try {
+            const transformer = new Transformer(group);
+            // 40 client px is 10 user units at 4x.
+            const delta = transformer.fromGlobalToLocalDelta(new DOMPoint(40, 0));
+
+            expect(delta.x).toBeCloseTo(10, 2);
+            expect(delta.y).toBeCloseTo(0, 2);
+        } finally {
+            svg.remove();
+        }
+    });
+
+    it('round-trips a point without producing NaN', () => {
+        const { svg, group } = svgScene('0 0 50 50', 300);
+
+        try {
+            const transformer = new Transformer(group);
+            const start = new DOMPoint(7, -3);
+            const back = transformer.fromGlobalToLocal(transformer.fromLocalToGlobal(start));
+
+            expect(Number.isFinite(back.x)).toBe(true);
+            expect(back.x).toBeCloseTo(start.x, 2);
+            expect(back.y).toBeCloseTo(start.y, 2);
+        } finally {
+            svg.remove();
+        }
+    });
+});

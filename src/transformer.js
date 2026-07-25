@@ -2,7 +2,11 @@ import { fromElement, rotationOf } from './utils/matrix';
 import {
     identity as identityAffine,
     translate as translateAffine,
+    multiply as multiplyAffine,
     preMultiply as preMultiplyAffine,
+    inverse as inverseAffine,
+    copy as copyAffine,
+    isInvertible as isInvertibleAffine,
     toDOMMatrix,
     toCss
 } from './utils/affine';
@@ -10,6 +14,7 @@ import {
 // Shared scratch for the layout translations composed in toLocalSpace/toGlobalSpace.
 // Both use it strictly within one synchronous loop iteration, never across calls.
 const scratch = new Array(6);
+const layoutScratch = new Array(6);
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
@@ -111,13 +116,16 @@ export default class Transformer {
 
         this._transforms = transformGroup;
 
-        // Translation from this element's layout position to its nearest bound
-        // ancestor's coordinate frame. Computed on demand by refreshLayoutChain, never
-        // in this constructor: reading geometry here would sit immediately after the
-        // style writes above, and that read-after-write is what made bulk binding
-        // quadratic (measured: 10 ms -> 298 ms for 1000 elements).
-        this._layoutX = 0;
-        this._layoutY = 0;
+        // Maps this element's layout position into its nearest bound ancestor's frame.
+        // A full affine rather than a translation, because SVG contributes SCALE here:
+        // a viewBox maps user units to pixels, and that mapping sits between an element
+        // and its ancestors exactly like an HTML layout offset does.
+        //
+        // Computed on demand by refreshLayoutChain, never in this constructor: reading
+        // geometry here would sit immediately after the style writes above, and that
+        // read-after-write is what made bulk binding quadratic (measured 10 -> 298 ms
+        // for 1000 elements).
+        this._layoutAffine = identityAffine();
 
         if (debug) {
 
@@ -172,6 +180,22 @@ export default class Transformer {
      *
      * @memberOf Transformer
      */
+    /**
+     * Refreshes layout only when the chain contains SVG.
+     *
+     * For HTML the layout mapping is a pure translation, which cancels out of a vector,
+     * so the delta path can use whatever value was last measured at gesture start. SVG
+     * contributes scale through its viewBox and genuinely needs to be current -- but
+     * measuring on every move would put a geometry read back in the hot path.
+     *
+     * @memberOf Transformer
+     */
+    refreshLayoutChainIfSvg() {
+        if (this.element instanceof SVGElement) {
+            this.refreshLayoutChain();
+        }
+    }
+
     refreshLayoutChain() {
         const { transformers } = this.walkHierarchy();
 
@@ -200,6 +224,12 @@ export default class Transformer {
      */
     refreshLayout() {
         const parentTransformer = this.getParentTransformer();
+
+        if (this.element instanceof SVGElement) {
+            this.refreshSvgLayout(parentTransformer);
+            return;
+        }
+
         const boundary = parentTransformer ? parentTransformer.element : null;
 
         // offsetLeft/offsetTop are LAYOUT positions: transforms do not affect them.
@@ -232,8 +262,83 @@ export default class Transformer {
             y -= window.scrollY;
         }
 
-        this._layoutX = x;
-        this._layoutY = y;
+        this.commitLayout(translateAffine(x, y, layoutScratch));
+    }
+
+    /**
+     * Stores a freshly measured layout affine, bumping the version stamp only when it
+     * actually changed so the delta cache is not invalidated every gesture start.
+     *
+     * @param {Array} next The newly measured affine.
+     *
+     * @memberOf Transformer
+     */
+    commitLayout(next) {
+        const current = this._layoutAffine;
+
+        for (let i = 0; i < 6; i++) {
+            if (current[i] !== next[i]) {
+                copyAffine(next, current);
+                this._committedVersion++;
+                return;
+            }
+        }
+    }
+
+    /**
+     * Layout for SVG, where offsetLeft and offsetParent do not exist.
+     *
+     * getScreenCTM gives the element's local space mapped all the way to client
+     * pixels, folding in the viewBox, any nested viewports, and ancestor SVG
+     * transforms. Everything in that chain except this element's own transform and its
+     * bound ancestors is layout, so:
+     *
+     *     layout = parent^-1 * screenCTM * own^-1
+     *
+     * Without this an SVG element inside a viewBox was converted at the wrong scale
+     * entirely -- a viewBox of 0 0 100 100 rendered at 400px reported a scale of 1
+     * instead of 4.
+     *
+     * @param {Transformer|null} parentTransformer The nearest bound ancestor.
+     *
+     * @memberOf Transformer
+     */
+    refreshSvgLayout(parentTransformer) {
+        const screenCTM = typeof this.element.getScreenCTM === 'function'
+            ? this.element.getScreenCTM()
+            : null;
+
+        if (!screenCTM) {
+            // Detached, or display:none. Leave the previous value rather than
+            // poisoning the chain with NaN.
+            return;
+        }
+
+        const own = identityAffine();
+        this.applyLocalTransforms(own);
+
+        if (!isInvertibleAffine(own)) {
+            return;
+        }
+
+        const parentAffine = parentTransformer
+            ? parentTransformer.getGlobalAffine()
+            : identityAffine();
+
+        if (!isInvertibleAffine(parentAffine)) {
+            return;
+        }
+
+        const screen = [
+            screenCTM.a, screenCTM.b, screenCTM.c,
+            screenCTM.d, screenCTM.e, screenCTM.f
+        ];
+
+        this.commitLayout(multiplyAffine(
+            multiplyAffine(inverseAffine(parentAffine), screen),
+            inverseAffine(own),
+            layoutScratch
+        ));
     }
 
     /**
@@ -499,11 +604,10 @@ export default class Transformer {
             renderTransform
         }) => {
 
-            // Undo the layout offset first: local->parent is T_layout * M, so the
-            // inverse unwinds the translation before the transforms.
+            // Undo the layout mapping first: local->parent is L * M, so the inverse
+            // unwinds L before the transforms.
             if (transformer && !type) {
-                translateAffine(-transformer._layoutX, -transformer._layoutY, scratch);
-                preMultiplyAffine(m, scratch);
+                preMultiplyAffine(m, inverseAffine(transformer._layoutAffine, scratch));
             }
 
             // Undo main transforms.
@@ -551,10 +655,9 @@ export default class Transformer {
                 transformer._transforms.apply(m, type);
             }
 
-            // Then the layout offset, which sits outside them.
+            // Then the layout mapping, which sits outside them.
             if (transformer && !type) {
-                translateAffine(transformer._layoutX, transformer._layoutY, scratch);
-                preMultiplyAffine(m, scratch);
+                preMultiplyAffine(m, transformer._layoutAffine);
             }
         });
     }
@@ -623,6 +726,11 @@ export default class Transformer {
             throw new Error(`delta point needs to be of instance DOMPoint`);
         }
 
+        // Layout matters to a delta only when it is more than a translation, i.e. SVG,
+        // where the viewBox contributes scale. Refreshing bumps the version stamp when
+        // it actually changed, so the cache below invalidates correctly.
+        this.refreshLayoutChainIfSvg();
+
         // A delta is a vector: only the linear part of the ancestor transforms applies
         // to it, never any translation. Two separate traps here, both previously hit:
         //
@@ -663,6 +771,11 @@ export default class Transformer {
             }) => {
 
                 if (transformer) {
+                    // Undo the layout mapping before the transforms, matching
+                    // toLocalSpace. For HTML this is a pure translation and cancels out
+                    // of the differencing below; for SVG it carries the viewBox scale,
+                    // which does not.
+                    preMultiplyAffine(m, inverseAffine(transformer._layoutAffine, scratch));
                     transformer._transforms.unapply(m);
                 }
 

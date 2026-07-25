@@ -170,6 +170,34 @@ export function isInvertible(m) {
     return Math.abs(a * d - b * c) > EPSILON * magnitude * magnitude;
 }
 
+/**
+ * out = m^-1. Returns identity for a singular matrix rather than NaN, so a degenerate
+ * value cannot silently poison an entire transform chain; guard with isInvertible when
+ * the distinction matters.
+ */
+export function inverse(m, out) {
+    const result = out || new Array(6);
+
+    if (!isInvertible(m)) {
+        return identity(result);
+    }
+
+    const determinant = m[0] * m[3] - m[1] * m[2];
+    const a = m[3] / determinant;
+    const b = -m[1] / determinant;
+    const c = -m[2] / determinant;
+    const d = m[0] / determinant;
+
+    result[0] = a;
+    result[1] = b;
+    result[2] = c;
+    result[3] = d;
+    result[4] = -(a * m[4] + c * m[5]);
+    result[5] = -(b * m[4] + d * m[5]);
+
+    return result;
+}
+
 /** Copies `src` into `out`. */
 export function copy(src, out) {
     const m = out || new Array(6);
