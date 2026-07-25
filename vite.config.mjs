@@ -26,7 +26,7 @@ export default defineConfig({
         rollupOptions: {
             input: {
                 index: resolve(here, 'examples/index.html'),
-                canvas: resolve(here, 'examples/canvas/index.html'),
+                lab: resolve(here, 'examples/lab/index.html'),
                 basic: resolve(here, 'examples/basic/index.html'),
                 custom: resolve(here, 'examples/custom/index.html'),
                 touch: resolve(here, 'examples/touch/index.html'),
