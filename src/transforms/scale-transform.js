@@ -34,7 +34,10 @@ export default class ScaleTransform extends Transform {
     }
 
     get inverse() {
-        return ScaleTransform.from(this.matrix.inverse);
+        if (this.x === 0 || this.y === 0) {
+            throw new Error(`scale transform is not invertible`);
+        }
+        return this.copyCenterPointTo(new ScaleTransform(1 / this.x, 1 / this.y));
     }
 
     update(matrix) {

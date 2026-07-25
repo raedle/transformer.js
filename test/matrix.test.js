@@ -194,3 +194,34 @@ test('transform groups remove transforms by identity', () => {
     assert.equal(group.transforms[0].transform, second);
     assert.throws(() => group.remove(first), /not part/);
 });
+
+test('inverse transforms preserve pivots and reflection signs', () => {
+    const { api } = createBrowserEnvironment();
+    const transforms = [
+        new api.TranslateTransform(12, -8),
+        new api.RotateTransform(37),
+        new api.ScaleTransform(-2, 3),
+        new api.MatrixTransform(new api.Matrix([
+            [1, 0.25, 5],
+            [0.5, 1, -4],
+            [0, 0, 1]
+        ]))
+    ];
+
+    transforms.forEach(transform => {
+        transform.centerPoint.x = 10;
+        transform.centerPoint.y = 20;
+        const matrix = api.Matrix.identity(3);
+
+        transform.apply(matrix);
+        transform.inverse.apply(matrix);
+
+        assertMatrixClose(matrix, api.Matrix.identity(3));
+    });
+});
+
+test('zero scale reports a clear inversion error', () => {
+    const { api } = createBrowserEnvironment();
+
+    assert.throws(() => new api.ScaleTransform(0, 1).inverse, /not invertible/);
+});

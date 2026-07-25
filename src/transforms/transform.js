@@ -60,6 +60,12 @@ export default class Transform {
         throw new Error(`inverse not implemented for ${this.constructor.name}`);
     }
 
+    copyCenterPointTo(transform) {
+        transform.centerPoint.x = this._centerPoint.x;
+        transform.centerPoint.y = this._centerPoint.y;
+        return transform;
+    }
+
     reset() {
         this._centerPoint.x = 0;
         this._centerPoint.y = 0;

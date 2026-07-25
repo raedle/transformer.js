@@ -24,7 +24,7 @@ export default class MatrixTransform extends Transform {
     }
 
     get inverse() {
-        return new MatrixTransform(this.matrix.inverse);
+        return this.copyCenterPointTo(new MatrixTransform(this.matrix.inverse));
     }
 
     reset() {

@@ -36,7 +36,7 @@ export default class RotateTransform extends Transform {
     }
 
     get inverse() {
-        return RotateTransform.from(this.matrix.inverse);
+        return this.copyCenterPointTo(new RotateTransform(-this.angle));
     }
 
     update(matrix) {

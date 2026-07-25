@@ -34,7 +34,7 @@ export default class TranslateTransform extends Transform {
     }
 
     get inverse() {
-        return TranslateTransform.from(this.matrix.inverse);
+        return this.copyCenterPointTo(new TranslateTransform(-this.x, -this.y));
     }
 
     update(matrix) {
