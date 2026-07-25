@@ -4,11 +4,23 @@
   "description": "A JavaScript library for 3d transformations",
   "main": "dist/transformer.js",
   "module": "src/index.js",
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
+    "lint": "eslint src/ examples/",
     "watch": "webpack --progress --watch",
     "start": "webpack-dev-server --config webpack.examples.js --open",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "prebuild": "npm run clean",
     "build": "webpack",
     "build:lib": "webpack --config webpack.lib.js",
     "build:lib.min": "webpack --config webpack.lib.min.js",
@@ -52,9 +64,15 @@
     "vitest": "^4.1.10",
     "webpack": "^3.8.1",
     "webpack-dev-server": "^2.9.5",
-    "webpack-merge": "^4.1.1"
-  },
-  "dependencies": {
+    "webpack-merge": "^4.1.1",
     "handlebars-loader": "^1.6.0"
+  },
+  "peerDependencies": {
+    "hammerjs": "^2.0.8"
+  },
+  "peerDependenciesMeta": {
+    "hammerjs": {
+      "optional": true
+    }
   }
 }

@@ -1,4 +1,3 @@
-const fs = require('fs');
 const path = require('path');
 
 // package configuration
@@ -6,18 +5,6 @@ const pkg = require('./package.json');
 
 // webpack
 const webpack = require('webpack');
-
-// webpack plugins
-const CleanWebpackPlugin = require('clean-webpack-plugin');
-
-// const banner = {
-//     banner: "some banner\n\nlinebreaks\nonemore", // the banner as string, it will be wrapped in a comment
-//     // raw: boolean, // if true, banner will not be wrapped in a comment
-//     // entryOnly: boolean, // if true, the banner will only be added to the entry chunks
-//     // test: string | RegExp | Array,
-//     // include: string | RegExp | Array,
-//     // exclude: string | RegExp | Array,
-// };
 
 module.exports = {
     module: {
@@ -42,12 +29,17 @@ module.exports = {
     },
     externals: ['hammerjs'],
     plugins: [
-        new CleanWebpackPlugin('dist')
+        // Transformer.version returns the literal string '{{PKG_VERSION}}' unless this
+        // substitution runs. `pkg` was already required here and left unused -- the
+        // mechanism was wired half-way and abandoned.
+        new webpack.DefinePlugin({
+            PKG_VERSION: JSON.stringify(pkg.version)
+        })
     ],
     output: {
         path: path.resolve(__dirname, 'dist'),
         filename: '[name].js',
         library: 'Transformer',
-        libraryTarget: 'window'
+        libraryTarget: 'umd'
     }
 };

@@ -20,7 +20,9 @@ export default class Transformer {
      * @const {string}
      */
     static get version() {
-        return '{{PKG_VERSION}}';
+        // Substituted at build time by webpack's DefinePlugin. The fallback keeps this
+        // working when the source is consumed directly as ESM (tests, bundlers).
+        return typeof PKG_VERSION !== 'undefined' ? PKG_VERSION : 'dev';
     };
 
     /**
@@ -232,24 +234,45 @@ export default class Transformer {
      * @memberOf Transformer
      */
     getTransformHierarchy() {
-        const allTransformers = [];
+        return this.walkHierarchy().transformers;
+    }
 
-        // Also collect transforms of parents.
+    /**
+     * Walks from this element to the document root once, collecting both things the
+     * coordinate conversions need: every transformer on the way up, and the nearest
+     * ancestor that has none.
+     *
+     * These used to be two separate methods walking the same chain, so converting a
+     * single point traversed the DOM twice.
+     *
+     * @returns {Object} {transformers, ancestor} — transformers root-first.
+     *
+     * @memberOf Transformer
+     */
+    walkHierarchy() {
+        const transformers = [];
+        let ancestor = null;
+
         let parent = this.element;
         do {
             if (parent.transformer) {
-                allTransformers.push({
+                transformers.push({
                     transformer: parent.transformer,
                     renderTransform: parent.renderTransform
                 });
+            } else if (ancestor === null) {
+                ancestor = parent;
             }
         }
         while ((parent = parent.parentElement) !== null);
 
         // Reverse transform order to start with root transform.
-        allTransformers.reverse();
+        transformers.reverse();
 
-        return allTransformers;
+        return {
+            transformers,
+            ancestor: ancestor || window.document.body
+        };
     }
 
     /**
@@ -262,15 +285,7 @@ export default class Transformer {
      * @memberOf Transformer
      */
     getAncestorElementWithoutTransformer() {
-        let parent = this.element;
-        do {
-            if (!parent.transformer) {
-                return parent;
-            }
-        }
-        while ((parent = parent.parentElement) !== null);
-
-        return window.document.body;
+        return this.walkHierarchy().ancestor;
     }
 
     /**
@@ -305,8 +320,8 @@ export default class Transformer {
      *
      * @memberOf Transformer
      */
-    toLocalSpace(m, type = null) {
-        const allTransformers = this.getTransformHierarchy();
+    toLocalSpace(m, type = null, hierarchy = null) {
+        const allTransformers = hierarchy || this.getTransformHierarchy();
 
         allTransformers.forEach(({
           transformer,
@@ -336,12 +351,12 @@ export default class Transformer {
      *
      * @memberOf Transformer
      */
-    toGlobalSpace(m, type = null) {
+    toGlobalSpace(m, type = null, hierarchy = null) {
         // getTransformHierarchy returns root-first. Each step pre-multiplies, so
         // iterating root-first here would build leaf*...*root — while the inverse of
         // toLocalSpace (which builds leaf^-1*...*root^-1) requires root*...*leaf.
         // Walk leaf-to-root so the two are true inverses.
-        const allTransformers = this.getTransformHierarchy().slice().reverse();
+        const allTransformers = (hierarchy || this.getTransformHierarchy()).slice().reverse();
 
         allTransformers.forEach(({
           transformer,
@@ -374,12 +389,13 @@ export default class Transformer {
             throw new Error(`point needs to be of instance DOMPoint`);
         }
 
-        // adjust x and y according to ancestor element offset
-        const { left, top } = this.getAncestorElementWithoutTransformer().getBoundingClientRect();
+        // One DOM walk for both the hierarchy and the offset ancestor.
+        const { transformers, ancestor } = this.walkHierarchy();
+        const { left, top } = ancestor.getBoundingClientRect();
 
         const m = new DOMMatrix().translateSelf(point.x - left, point.y - top);
 
-        this.toLocalSpace(m);
+        this.toLocalSpace(m, null, transformers);
 
         return new DOMPoint(m.e, m.f);
     }
@@ -398,12 +414,15 @@ export default class Transformer {
             throw new Error(`point needs to be of instance DOMPoint`);
         }
 
+        // One DOM walk for both the hierarchy and the offset ancestor.
+        const { transformers, ancestor } = this.walkHierarchy();
+
         const m = new DOMMatrix().translateSelf(point.x, point.y);
 
-        this.toGlobalSpace(m);
+        this.toGlobalSpace(m, null, transformers);
 
         // adjust x and y according to ancestor element offset
-        const { left, top } = this.getAncestorElementWithoutTransformer().getBoundingClientRect();
+        const { left, top } = ancestor.getBoundingClientRect();
 
         return new DOMPoint(m.e + left, m.f + top);
     }
