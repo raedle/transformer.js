@@ -133,3 +133,36 @@ test('gesture handlers ignore events owned by nested transformers', async () => 
     parentTransformer.destroy();
     child.transformer.destroy();
 });
+
+test('wheel zoom keeps the point under the cursor fixed', async () => {
+    const Hammer = createHammer();
+    const { animationFrames, api } = createBrowserEnvironment({
+        Hammer,
+        getComputedStyle: () => ({
+            transform: 'none',
+            transformOrigin: '50px 50px'
+        })
+    });
+    const element = createElement(createElement());
+    const transformer = await finishHammerize(api.hammerize(element), animationFrames);
+    const localCursor = new api.Point(80, 70);
+    const beforeZoom = transformer.fromLocalToGlobal(localCursor);
+
+    element.dispatchEvent({
+        type: 'wheel',
+        target: element,
+        ctrlKey: false,
+        clientX: beforeZoom.x,
+        clientY: beforeZoom.y,
+        deltaMode: 0,
+        deltaY: -100,
+        preventDefault() {},
+        stopPropagation() {}
+    });
+    animationFrames.shift()();
+
+    const afterZoom = transformer.fromLocalToGlobal(localCursor);
+    assert.ok(Math.abs(afterZoom.x - beforeZoom.x) < 1e-12);
+    assert.ok(Math.abs(afterZoom.y - beforeZoom.y) < 1e-12);
+    transformer.destroy();
+});

@@ -82,7 +82,7 @@ const hammerize = (obj, options = {}) => {
         };
 
         const adjustCenterPoint = point => (
-            transformer.fromGlobalToLocal(new Point(point.x, point.y))
+            transformer.fromGlobalToRender(new Point(point.x, point.y))
         );
 
         const clampScale = value => Math.min(

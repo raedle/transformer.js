@@ -423,6 +423,17 @@ export default class Transformer {
     }
 
     /**
+     * Converts a global point to the raw coordinate space used by CSS transform matrices.
+     */
+    fromGlobalToRender(point) {
+        const localPoint = this.fromGlobalToLocal(point);
+        return new Point(
+            localPoint.x - this._transformOrigin.x,
+            localPoint.y - this._transformOrigin.y
+        );
+    }
+
+    /**
      * Converts a point from local coordinates to global coordinates.
      * 
      * @param {any} point The point with local x- and y-coordinates.
