@@ -1,0 +1,92 @@
+{
+  "results": {
+    "drag.K1": {
+      "value": 2.650000035762787,
+      "unit": "us/frame"
+    },
+    "drag.K2": {
+      "value": 2.849999964237213,
+      "unit": "us/frame"
+    },
+    "drag.K5": {
+      "value": 3.550000011920929,
+      "unit": "us/frame"
+    },
+    "drag.K16": {
+      "value": 5.800000011920929,
+      "unit": "us/frame"
+    },
+    "drag.K64": {
+      "value": 16.69999998807907,
+      "unit": "us/frame"
+    },
+    "pinch.K1": {
+      "value": 2.75,
+      "unit": "us/frame"
+    },
+    "pinch.K5": {
+      "value": 4.449999988079071,
+      "unit": "us/frame"
+    },
+    "delta.K1": {
+      "value": 0.2,
+      "unit": "us/call"
+    },
+    "toLocal.K1": {
+      "value": 0.8,
+      "unit": "us/call"
+    },
+    "delta.K8": {
+      "value": 0.4,
+      "unit": "us/call"
+    },
+    "toLocal.K8": {
+      "value": 2.9,
+      "unit": "us/call"
+    },
+    "delta.K32": {
+      "value": 0.9399999856948853,
+      "unit": "us/call"
+    },
+    "toLocal.K32": {
+      "value": 10.960000014305116,
+      "unit": "us/call"
+    },
+    "compose": {
+      "value": 0.47999999523162845,
+      "unit": "us/call"
+    },
+    "init.N250": {
+      "value": 2.799999952316284,
+      "unit": "ms"
+    },
+    "init.N1000": {
+      "value": 9.199999928474426,
+      "unit": "ms"
+    },
+    "init.N4000": {
+      "value": 37.5,
+      "unit": "ms"
+    },
+    "groupMove.M10": {
+      "value": 2.4000000953674316,
+      "unit": "us/frame"
+    },
+    "groupMove.M100": {
+      "value": 2.399999976158142,
+      "unit": "us/frame"
+    },
+    "groupMove.M1000": {
+      "value": 2.299999952316284,
+      "unit": "us/frame"
+    },
+    "manyActive.N50": {
+      "value": 22.50000238418579,
+      "unit": "us/frame"
+    },
+    "manyActive.N500": {
+      "value": 240.00000059604645,
+      "unit": "us/frame"
+    }
+  }
+}

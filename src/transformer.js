@@ -57,6 +57,12 @@ export default class Transformer {
         this.callback = callback;
         this.updateInProgress = false;
 
+        // Version stamps for cache validation. Kept separate because the delta cache
+        // must survive this element's own render-layer changes (which happen every
+        // frame of its own gesture) while still invalidating on anything else.
+        this._committedVersion = 0;
+        this._renderVersion = 0;
+
         // Read BEFORE writing any style below. getComputedStyle forces a style/layout
         // flush, and the writes that follow invalidate layout — interleaving the two
         // across many elements is what made bulk binding quadratic. bind() batches all
@@ -130,6 +136,7 @@ export default class Transformer {
      * @memberOf Transformer
      */
     refreshTransforms(matrix = this.getTransformMatrix()) {
+        this._committedVersion++;
         this._translateTransform.update(matrix);
         this._rotateTransform.update(matrix);
         this._scaleTransform.update(matrix);
@@ -152,6 +159,7 @@ export default class Transformer {
         }
         this._transforms.apply(affine);
 
+        this._renderVersion++;
         this.elementAffine = affine;
 
         // Public, and handed to the user callback, so it stays a DOMMatrix — one
@@ -493,26 +501,47 @@ export default class Transformer {
         // So: transform the origin and the delta point through the same matrix and take
         // the difference. That cancels every translation, whatever its source, and the
         // single pass keeps the composition order right.
-        const m = identityAffine();
+        const hierarchy = this.getTransformHierarchy();
 
-        this.getTransformHierarchy().forEach(({
-          transformer,
-            renderTransform
-        }) => {
-
-            if (transformer) {
-                transformer._transforms.unapply(m);
+        // Cache key over everything this conversion depends on. Deliberately excludes
+        // THIS element's render version: the composite below skips its own render
+        // transform, so a gesture on this element cannot invalidate its own cache —
+        // which is exactly the case that repeats every frame.
+        let key = hierarchy.length;
+        for (let i = 0; i < hierarchy.length; i++) {
+            const entry = hierarchy[i];
+            key = key * 33 + entry.transformer._committedVersion;
+            if (entry.transformer !== this) {
+                key = key * 33 + entry.transformer._renderVersion;
             }
+        }
 
-            // Skip our OWN render transform. The render composite is T·R·S with the
-            // translation OUTERMOST, so the value we are about to write is expressed in
-            // the frame outside our own render scale and rotation — dividing by them
-            // here would double-count. An ancestor's render transform is different: it
-            // genuinely sits between us and the screen while its gesture is in flight.
-            if (renderTransform && transformer !== this) {
-                renderTransform.unapply(m);
-            }
-        });
+        let m = this._deltaCache;
+
+        if (!m || this._deltaCacheKey !== key) {
+            m = this._deltaCache = identityAffine(m || new Array(6));
+            this._deltaCacheKey = key;
+
+            hierarchy.forEach(({
+              transformer,
+                renderTransform
+            }) => {
+
+                if (transformer) {
+                    transformer._transforms.unapply(m);
+                }
+
+                // Skip our OWN render transform. The render composite is T·R·S with the
+                // translation OUTERMOST, so the value we are about to write is expressed
+                // in the frame outside our own render scale and rotation — dividing by
+                // them here would double-count. An ancestor's render transform is
+                // different: it genuinely sits between us and the screen while its
+                // gesture is in flight.
+                if (renderTransform && transformer !== this) {
+                    renderTransform.unapply(m);
+                }
+            });
+        }
 
         // Transform the origin and the delta through the same affine and difference
         // them, so every translation cancels by construction.
