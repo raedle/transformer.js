@@ -1,0 +1,216 @@
+/*
+ * Cluster D stylesheet: 01 Transform Lab, 13 Semantic Media Focus,
+ * 14 Semantic Signal Garden. Kept separate from pages.css so concurrent page
+ * builds never collide; every class is prefixed lab- / smf- / ssg-.
+ */
+
+/* ---- 01 Transform Lab ------------------------------------------------------ */
+
+.lab-plate {
+    position: absolute; left: 0; top: 0;
+    box-sizing: border-box;
+    padding: 10px 12px 12px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    cursor: grab;
+}
+.lab-plate > b {
+    display: block;
+    font-family: var(--cm-mono); font-size: 11.5px; font-weight: 400;
+    letter-spacing: 0.12em; color: var(--cm-coral);
+}
+.lab-plate > span {
+    display: block; margin-top: 2px;
+    font-family: var(--cm-mono); font-size: 9px;
+    color: var(--color-text-tertiary);
+}
+.lab-plate svg { display: block; margin-top: 7px; }
+.lab-plate.lab-node-selected { border-color: var(--cm-coral); }
+
+.lab-plate svg text {
+    font-family: var(--cm-mono);
+    fill: var(--color-text-tertiary);
+    letter-spacing: 0.08em;
+    pointer-events: none;
+}
+.lab-g { cursor: grab; }
+.lab-g .lab-frame {
+    fill: color-mix(in srgb, var(--cm-panel-sunken) 60%, transparent);
+    stroke: var(--cm-rule-strong);
+    stroke-width: 0.8;
+}
+.lab-g.lab-node-selected > .lab-frame { stroke: var(--cm-coral); stroke-width: 1.2; }
+.lab-g .lab-stroke { fill: none; stroke: var(--color-text-secondary); stroke-width: 0.7; }
+.lab-g .lab-tick { stroke: var(--color-text-tertiary); stroke-width: 0.55; }
+.lab-g .lab-jewel { fill: var(--cm-coral); }
+
+.lab-tree { display: flex; flex-direction: column; gap: 2px; }
+.lab-tree button {
+    display: flex; align-items: baseline; gap: 6px;
+    padding: 3px 6px;
+    background: none;
+    border: 1px solid transparent; border-left: 2px solid var(--cm-rule);
+    border-radius: 0 3px 3px 0;
+    font-family: var(--cm-mono); font-size: 10.5px; text-align: left;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+}
+.lab-tree button:hover { color: var(--color-text); }
+.lab-tree button[data-active='true'] {
+    color: var(--cm-coral);
+    border-left-color: var(--cm-coral);
+    background: color-mix(in srgb, var(--cm-coral) 7%, transparent);
+}
+.lab-tree button .k { color: var(--color-text-tertiary); font-size: 9px; margin-left: auto; }
+
+.lab-lg {
+    width: 100%; border-collapse: collapse;
+    font-family: var(--cm-mono); font-size: 10.5px;
+    margin: 6px 0 2px;
+}
+.lab-lg th {
+    font-weight: 400; color: var(--color-text-tertiary);
+    text-align: right; padding: 2px 0;
+}
+.lab-lg th:first-child { text-align: left; }
+.lab-lg td { text-align: right; padding: 2px 0 2px 10px; color: var(--color-text); }
+.lab-lg tbody tr { border-top: 1px solid var(--cm-rule); }
+
+.lab-bench {
+    width: 100%; border-collapse: collapse;
+    font-family: var(--cm-mono); font-size: 10px;
+    margin-top: 8px;
+}
+.lab-bench th {
+    font-weight: 400; color: var(--color-text-tertiary);
+    text-align: right; padding: 2px 0; letter-spacing: 0.04em;
+}
+.lab-bench th:first-child, .lab-bench td:first-child { text-align: left; }
+.lab-bench td { text-align: right; padding: 3px 0 3px 8px; }
+.lab-bench td.g { color: var(--cm-coral); }
+.lab-bench tbody tr { border-top: 1px solid var(--cm-rule); }
+
+/* Off-screen structures for the benchmark: laid out (offsets must be measurable)
+   but never painted or hit. */
+.lab-bench-host {
+    position: absolute; left: 0; top: 0;
+    width: 640px; height: 480px;
+    visibility: hidden; pointer-events: none;
+    overflow: hidden;
+}
+
+/* ---- 13 Semantic Media Focus ----------------------------------------------- */
+
+.smf-world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
+
+.smf-box {
+    position: absolute;
+    box-sizing: border-box;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    overflow: hidden;
+}
+.smf-inner {
+    position: absolute; left: 0; top: 0;
+    transform-origin: 0 0;
+    box-sizing: border-box;
+    display: flex; flex-direction: column;
+}
+.smf-head {
+    flex: none; height: 26px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono); font-size: 9.5px; letter-spacing: 0.1em;
+    color: var(--cm-violet);
+}
+.smf-head .dim { margin-left: auto; color: var(--color-text-tertiary); letter-spacing: 0.03em; }
+.smf-body { flex: 1; position: relative; min-height: 0; }
+.smf-frame {
+    display: block; width: 100%; height: 100%;
+    border: 0; background: #faf8f3;
+    pointer-events: none; /* the world pans across it; the document is display only */
+}
+.smf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.smf-ctl {
+    flex: none; height: 34px; box-sizing: border-box;
+    display: flex; align-items: center; gap: 5px;
+    padding: 0 8px;
+    border-top: 1px solid var(--cm-rule);
+}
+.smf-ctl .clock {
+    margin-left: auto;
+    font-family: var(--cm-mono); font-size: 10px;
+    color: var(--cm-violet);
+}
+
+/* ---- 14 Semantic Signal Garden ---------------------------------------------- */
+
+.ssg-world { position: absolute; left: 0; top: 0; width: 1px; height: 1px; }
+
+.ssg-obj {
+    position: absolute;
+    box-sizing: border-box;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    overflow: hidden;
+    cursor: grab;
+}
+/* Marker tier: the box dissolves; only the glyph remains. */
+.ssg-obj[data-tier='0'] { background: transparent; border-color: transparent; }
+
+.ssg-marker { display: none; position: absolute; inset: 0; }
+.ssg-obj[data-tier='0'] .ssg-marker { display: block; }
+.ssg-marker .dot {
+    position: absolute; left: 50%; top: 50%;
+    width: 34%; aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+    background: color-mix(in srgb, var(--cm-violet) 30%, transparent);
+    border: 2px solid var(--cm-violet);
+    border-radius: 50%;
+}
+.ssg-marker .tick {
+    position: absolute; left: 50%; top: 4%;
+    width: 2px; height: 26%;
+    margin-left: -1px;
+    background: var(--cm-violet);
+}
+
+.ssg-card { display: none; padding: 8px 10px; }
+.ssg-obj[data-tier='1'] .ssg-card { display: block; }
+.ssg-card b {
+    display: block;
+    font-family: var(--cm-mono); font-size: 10px; font-weight: 400;
+    letter-spacing: 0.1em; color: var(--cm-violet);
+}
+.ssg-card .val {
+    display: block; margin-top: 3px;
+    font-size: 15px; color: var(--color-text);
+    white-space: nowrap; overflow: hidden;
+}
+.ssg-card .trend { display: block; width: 100%; height: 18px; margin-top: 6px; overflow: visible; }
+.ssg-card .trend polyline { fill: none; stroke: var(--cm-violet); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+
+.ssg-full { display: none; position: absolute; inset: 0; flex-direction: column; }
+.ssg-obj[data-tier='2'] .ssg-full { display: flex; }
+.ssg-full header {
+    flex: none; box-sizing: border-box;
+    padding: 4px 9px 3px;
+    border-bottom: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono); font-size: 9.5px; letter-spacing: 0.1em;
+    color: var(--cm-violet);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ssg-full canvas { flex: 1; width: 100%; min-height: 0; display: block; }
+.ssg-full .stats {
+    flex: none; display: flex; justify-content: space-between; gap: 6px;
+    padding: 3px 9px 4px;
+    border-top: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono); font-size: 9px;
+    color: var(--color-text-tertiary);
+    white-space: nowrap; overflow: hidden;
+}
+.ssg-full .stats .lv { color: var(--color-text); }

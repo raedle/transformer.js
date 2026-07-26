@@ -1,0 +1,84 @@
+/* Cluster A pages: 03 Transform Controls, 04 Custom Renderer, 05 Nested
+   Constellation. Kept out of pages.css so concurrent page builds never collide;
+   class names are prefixed .ctl- / .cren- / .const- per the page contract. */
+
+/* ---- 03 Transform Controls ------------------------------------------------ */
+
+.ctl-sheet { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ctl-sheet .art-gear polygon { fill: var(--cm-panel); stroke: var(--cm-coral); stroke-width: 0.8; }
+.ctl-sheet .art-gear .hub { fill: none; stroke: var(--cm-coral); stroke-width: 0.7; }
+.ctl-sheet .art-gear .jewel { fill: var(--cm-coral); }
+.ctl-sheet .art-gear .spoke { stroke: var(--cm-coral); stroke-width: 0.7; }
+.ctl-sheet .art-barrel .spring { fill: none; stroke: var(--color-text-secondary); stroke-width: 0.6; opacity: 0.85; }
+.ctl-sheet .art-barrel .barrel-wall { fill: none; stroke: var(--color-text-secondary); stroke-width: 1; }
+.ctl-origin line { stroke: var(--cm-cyan); stroke-width: 1; }
+.ctl-origin text {
+    font-family: var(--cm-mono); font-size: 9px; letter-spacing: 0.08em;
+    fill: var(--cm-cyan);
+}
+.ctl-caption {
+    font-family: var(--cm-mono); font-size: 10px; letter-spacing: 0.11em;
+    fill: var(--color-text-tertiary);
+}
+
+.ctl-field { display: grid; grid-template-columns: 34px 1fr 52px; align-items: center; gap: 7px; margin-bottom: 6px; }
+.ctl-field label {
+    font-family: var(--cm-mono); font-size: 9.5px; letter-spacing: 0.06em;
+    color: var(--color-text-tertiary); text-transform: uppercase;
+}
+.ctl-field output {
+    font-family: var(--cm-mono); font-size: 10px; text-align: right;
+    color: var(--color-text);
+}
+.ctl-field input[type='range'] {
+    width: 100%; height: 18px; margin: 0;
+    appearance: none; -webkit-appearance: none;
+    background: transparent; cursor: ew-resize;
+}
+.ctl-field input[type='range']::-webkit-slider-runnable-track {
+    height: 1px; background: var(--cm-rule-strong);
+}
+.ctl-field input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 9px; height: 13px; margin-top: -6px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-coral);
+    border-radius: 2px;
+}
+.ctl-field input[type='range']::-moz-range-track {
+    height: 1px; background: var(--cm-rule-strong);
+}
+.ctl-field input[type='range']::-moz-range-thumb {
+    width: 7px; height: 11px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-coral);
+    border-radius: 2px;
+}
+
+/* ---- 04 Custom Renderer --------------------------------------------------- */
+
+.cren-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cren-proxy {
+    /* Invisible on purpose: the library's CSS write is suppressed, so this div
+       never renders anything — it exists only to receive pointer input. */
+    position: absolute; left: 0; top: 0;
+    width: 56px; height: 56px;
+    opacity: 0;
+    cursor: grab;
+    touch-action: none;
+    z-index: 3;
+}
+
+/* ---- 05 Nested Constellation ---------------------------------------------- */
+
+.const-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.const-camera {
+    /* The single input surface: one transparent div, one Transformer, 50,000
+       particles behind it. Its CSS write is suppressed so the hit area never
+       leaves the stage no matter how far the world is panned. */
+    position: absolute; inset: 0;
+    cursor: grab;
+    touch-action: none;
+    z-index: 3;
+}
+.const-camera:active { cursor: grabbing; }
