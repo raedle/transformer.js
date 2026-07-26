@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
-import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
+import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
 import { node as art } from './art.js';
 
@@ -89,13 +89,13 @@ export function Orrery({ demo }) {
         const leaf = leafRef.current;
         if (!leaf || !leaf.elementMatrix) return;
         const d = matrixUtils.decompose(leaf.elementMatrix);
-        setLive({
+        setLive(ifChanged({
             globalRotation: `${leaf.globalRotation.toFixed(2)}°`,
             globalScale: leaf.globalScale.x.toFixed(4),
             localRotation: `${d.rotation.toFixed(2)}°`,
             cost: cost.read(),
             matrix: leaf.elementMatrix
-        });
+        }));
     }, [depth]);
 
     return (

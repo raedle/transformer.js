@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
-import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
+import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
 import { contourMap, node } from './art.js';
 import { naiveGlobalToLocalDelta } from './instruments.js';
@@ -114,12 +114,12 @@ export function Atlas({ demo }) {
         if (!w || !w.elementMatrix) return;
         const d = matrixUtils.decompose(w.elementMatrix);
         const target = selected ? selected.node.transformer : w;
-        setLive({
+        setLive(ifChanged({
             zoom: `${d.scaleX.toFixed(3)}×`,
             rotation: `${d.rotation.toFixed(1)}°`,
             cost: cost.read(),
             matrix: target && target.elementMatrix
-        });
+        }));
     }, [selected]);
 
     const skew = (() => {

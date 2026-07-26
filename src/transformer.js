@@ -240,26 +240,58 @@ export default class Transformer {
         // render transform gets misattributed as layout, which moved a dragged element
         // by 134px in a nested scene.
         //
-        // Walking offsetParent is exact here because the constructor forces
-        // position:absolute on every transformer, so a bound ancestor is always an
-        // offsetParent, and any unpositioned elements in between are already folded
-        // into offsetLeft.
+        // They are also ROUNDED: CSSOM defines them as integers, so a fractional
+        // offset loses up to half a pixel per level. For absolutely positioned nodes
+        // the unrounded value is recoverable from computed left/top plus margin --
+        // both resolve to used pixel values, and for position:absolute the containing
+        // block is the same padding edge that offsetLeft measures from. Static and
+        // relative nodes have no sub-pixel API, so the rounded value is the best
+        // available there.
         let x = 0;
         let y = 0;
         let node = this.element;
+        let fixed = false;
 
         while (node && node !== boundary) {
-            x += node.offsetLeft;
-            y += node.offsetTop;
+            const style = window.getComputedStyle(node);
+            const position = style.position;
+
+            if (position === 'fixed') {
+                fixed = true;
+            }
+
+            const left = (position === 'absolute' || position === 'fixed')
+                ? parseFloat(style.left) : NaN;
+            const top = (position === 'absolute' || position === 'fixed')
+                ? parseFloat(style.top) : NaN;
+
+            if (Number.isFinite(left) && Number.isFinite(top)) {
+                x += left + (parseFloat(style.marginLeft) || 0);
+                y += top + (parseFloat(style.marginTop) || 0);
+            } else {
+                x += node.offsetLeft;
+                y += node.offsetTop;
+            }
+
             node = node.offsetParent;
         }
 
-        if (!parentTransformer) {
-            // Outermost transformer: the accumulated offset is relative to the root of
-            // the offsetParent chain, i.e. document coordinates. Every public
-            // conversion speaks client coordinates.
-            x -= window.scrollX;
-            y -= window.scrollY;
+        // Scroll. offsetLeft is measured inside the offsetParent's padding edge and
+        // knows nothing about scrolling, so every scrollable ancestor between the
+        // element and its boundary shifts the element on screen without appearing in
+        // the offset chain at all -- a panel scrolled 140px put every conversion off
+        // by 140px. The walk runs up to AND INCLUDING the boundary, because the
+        // boundary's own scroll moves its children within its frame; when there is no
+        // boundary it reaches documentElement, whose scrollLeft IS window.scrollX.
+        // A fixed-position element does not move with scroll, so it skips this.
+        if (!fixed) {
+            for (let n = this.element.parentElement; n; n = n.parentElement) {
+                x -= n.scrollLeft;
+                y -= n.scrollTop;
+                if (n === boundary) {
+                    break;
+                }
+            }
         }
 
         this.commitLayout(translateAffine(x, y, layoutScratch));

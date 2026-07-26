@@ -226,3 +226,56 @@ describe('SVG coordinate conversion', () => {
         }
     });
 });
+
+describe('layout precision', () => {
+
+    // offsetLeft/offsetTop are integers per CSSOM. A fractional offset — centering,
+    // percentages, flex — used to be quantized, costing up to half a pixel per level.
+    it('preserves sub-pixel layout offsets', () => {
+        const node = document.createElement('div');
+        node.style.cssText =
+            'position:absolute;left:30.5px;top:40.25px;width:60px;height:60px;transform:rotate(20deg)';
+        document.body.appendChild(node);
+
+        try {
+            const transformer = new Transformer(node);
+            const expected = groundTruth(node, 10, 5);
+            const actual = transformer.fromLocalToGlobal(new DOMPoint(10, 5));
+
+            // Was 0.56px off with rounded offsets.
+            expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(0.02);
+        } finally {
+            node.remove();
+        }
+    });
+
+    // Scroll never appears in the offsetParent chain: a scrolled panel between the
+    // element and its bound ancestor shifted every conversion by the scroll amount.
+    it('accounts for a scrolled container between element and boundary', () => {
+        const scroller = document.createElement('div');
+        scroller.style.cssText =
+            'position:absolute;left:0;top:0;width:220px;height:220px;overflow:auto';
+        const inner = document.createElement('div');
+        inner.style.cssText = 'width:900px;height:900px;position:relative';
+        const node = document.createElement('div');
+        node.style.cssText =
+            'position:absolute;left:300px;top:280px;width:60px;height:60px;transform:rotate(10deg)';
+
+        inner.appendChild(node);
+        scroller.appendChild(inner);
+        document.body.appendChild(scroller);
+        scroller.scrollLeft = 140;
+        scroller.scrollTop = 90;
+
+        try {
+            const transformer = new Transformer(node);
+            const expected = groundTruth(node, 8, 6);
+            const actual = transformer.fromLocalToGlobal(new DOMPoint(8, 6));
+
+            // Was off by exactly the scroll distance (166px hypot).
+            expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(0.02);
+        } finally {
+            scroller.remove();
+        }
+    });
+});

@@ -9,6 +9,14 @@
  * made visible: the crosshair coordinates come from fromGlobalToLocal, the axes are
  * the frame that fromGlobalToLocalDelta divides by, and the trace shows a path that
  * stays straight in local space even while the world beneath it rotates.
+ *
+ * PERFORMANCE CONTRACT. The pointer handlers do nothing but record the latest event;
+ * every geometry read (getBoundingClientRect, the coordinate conversions) and every
+ * DOM write happens once per frame in a single rAF tick, reads before writes. The
+ * first version did all of it per pointermove — at 120Hz, interleaved with React's
+ * own text commits, that is a forced synchronous layout per event. It also inflated
+ * the "gesture µs/move" readout, which brackets the library's handlers on document
+ * and therefore included whatever this layer did in between.
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -43,6 +51,9 @@ export function mountInstruments(stage, resolve) {
 
     const state = { local: null, global: null, target: null };
     const points = [];
+    let lastEvent = null;
+    let dirty = false;
+    let lastLabel = '';
     let raf = 0;
 
     const hideAxes = () => {
@@ -50,59 +61,11 @@ export function mountInstruments(stage, resolve) {
     };
     hideAxes();
 
-    /** Draws the target's local x and y axes, in client coordinates. */
-    const drawAxes = () => {
-        const t = state.target;
-        if (!t || !t.element || !t.element.isConnected) { hideAxes(); return; }
-
-        const rect = stage.getBoundingClientRect();
-        const toStage = (p) => ({ x: p.x - rect.left, y: p.y - rect.top });
-
-        try {
-            const o = toStage(t.fromLocalToGlobal(new DOMPoint(0, 0)));
-            const x = toStage(t.fromLocalToGlobal(new DOMPoint(56, 0)));
-            const y = toStage(t.fromLocalToGlobal(new DOMPoint(0, 56)));
-
-            axisX.setAttribute('x1', o.x); axisX.setAttribute('y1', o.y);
-            axisX.setAttribute('x2', x.x); axisX.setAttribute('y2', x.y);
-            axisY.setAttribute('x1', o.x); axisY.setAttribute('y1', o.y);
-            axisY.setAttribute('x2', y.x); axisY.setAttribute('y2', y.y);
-            originDot.setAttribute('cx', o.x); originDot.setAttribute('cy', o.y);
-            axisX.style.opacity = axisY.style.opacity = originDot.style.opacity = '1';
-        } catch {
-            // A singular matrix mid-gesture is not worth interrupting the demo for.
-            hideAxes();
-        }
-    };
+    /* ---- handlers: record only -------------------------------------------- */
 
     const onMove = (event) => {
-        const rect = stage.getBoundingClientRect();
-        const sx = event.clientX - rect.left;
-        const sy = event.clientY - rect.top;
-
-        cross.style.transform = `translate(${sx}px, ${sy}px)`;
-        cross.dataset.on = 'true';
-
-        const t = state.target || resolve(event);
-        state.global = { x: event.clientX, y: event.clientY };
-
-        if (t && t.element && t.element.isConnected) {
-            try {
-                const local = t.fromGlobalToLocal(new DOMPoint(event.clientX, event.clientY));
-                state.local = local;
-                label.textContent =
-                    `${local.x.toFixed(1)}, ${local.y.toFixed(1)}`;
-            } catch {
-                state.local = null;
-            }
-        }
-
-        if (state.target) {
-            points.push(sx, sy);
-            // A short tail: long enough to read the path, short enough not to smear.
-            if (points.length > 120) points.splice(0, points.length - 120);
-            trace.setAttribute('points', points.join(' '));
-        }
+        lastEvent = event;
+        dirty = true;
     };
 
     const onDown = (event) => {
@@ -110,6 +73,8 @@ export function mountInstruments(stage, resolve) {
         points.length = 0;
         trace.setAttribute('points', '');
         trace.style.opacity = '1';
+        lastEvent = event;
+        dirty = true;
     };
 
     const onUp = () => {
@@ -126,9 +91,80 @@ export function mountInstruments(stage, resolve) {
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
 
+    /* ---- per-frame: reads, then writes ------------------------------------- */
+
+    /** Draws the target's local x and y axes, in stage coordinates. */
+    const drawAxes = (rect) => {
+        const t = state.target;
+        if (!t || !t.element || !t.element.isConnected) { hideAxes(); return; }
+
+        try {
+            const origin = t.fromLocalToGlobal(new DOMPoint(0, 0));
+            const xTip = t.fromLocalToGlobal(new DOMPoint(56, 0));
+            const yTip = t.fromLocalToGlobal(new DOMPoint(0, 56));
+
+            axisX.setAttribute('x1', origin.x - rect.left);
+            axisX.setAttribute('y1', origin.y - rect.top);
+            axisX.setAttribute('x2', xTip.x - rect.left);
+            axisX.setAttribute('y2', xTip.y - rect.top);
+            axisY.setAttribute('x1', origin.x - rect.left);
+            axisY.setAttribute('y1', origin.y - rect.top);
+            axisY.setAttribute('x2', yTip.x - rect.left);
+            axisY.setAttribute('y2', yTip.y - rect.top);
+            originDot.setAttribute('cx', origin.x - rect.left);
+            originDot.setAttribute('cy', origin.y - rect.top);
+            axisX.style.opacity = axisY.style.opacity = originDot.style.opacity = '1';
+        } catch {
+            // A singular matrix mid-gesture is not worth interrupting the demo for.
+            hideAxes();
+        }
+    };
+
     const tick = () => {
-        if (state.target) drawAxes();
         raf = requestAnimationFrame(tick);
+
+        const dragging = !!state.target;
+        if (!dirty && !dragging) return;
+
+        // One geometry read per frame, before any write this layer makes.
+        const rect = stage.getBoundingClientRect();
+
+        if (lastEvent && dirty) {
+            dirty = false;
+            const sx = lastEvent.clientX - rect.left;
+            const sy = lastEvent.clientY - rect.top;
+
+            cross.style.transform = `translate(${sx}px, ${sy}px)`;
+            cross.dataset.on = 'true';
+
+            const t = state.target || resolve(lastEvent);
+            state.global = { x: lastEvent.clientX, y: lastEvent.clientY };
+
+            if (t && t.element && t.element.isConnected) {
+                try {
+                    state.local = t.fromGlobalToLocal(
+                        new DOMPoint(lastEvent.clientX, lastEvent.clientY)
+                    );
+                    const text =
+                        `${state.local.x.toFixed(1)}, ${state.local.y.toFixed(1)}`;
+                    if (text !== lastLabel) {
+                        lastLabel = text;
+                        label.textContent = text;
+                    }
+                } catch {
+                    state.local = null;
+                }
+            }
+
+            if (dragging) {
+                points.push(sx, sy);
+                // A short tail: long enough to read the path, short enough not to smear.
+                if (points.length > 120) points.splice(0, points.length - 120);
+                trace.setAttribute('points', points.join(' '));
+            }
+        }
+
+        if (dragging) drawAxes(rect);
     };
     raf = requestAnimationFrame(tick);
 

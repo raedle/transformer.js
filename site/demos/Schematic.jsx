@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
-import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
+import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 
 import { boot } from './scene.js';
 import { gear, mainspring, node as art } from './art.js';
@@ -119,13 +119,13 @@ export function Schematic({ demo }) {
         const target = selected ? selected.node.transformer : rootRef.current;
         if (!target || !target.elementMatrix) return;
         const d = matrixUtils.decompose(target.elementMatrix);
-        setLive({
+        setLive(ifChanged({
             unitsPerPixel: (1 / (d.scaleX || 1)).toFixed(4),
             scale: d.scaleX.toFixed(4),
             rotation: `${d.rotation.toFixed(2)}°`,
             cost: cost.read(),
             matrix: target.elementMatrix
-        });
+        }));
     }, [selected]);
 
     return (

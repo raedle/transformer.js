@@ -285,6 +285,25 @@ export function DemoShell({ demo, stageRef, rail, docs, source, resolveTarget })
 
 /* ---- shared demo helpers ------------------------------------------------- */
 
+/**
+ * Functional-update guard: keeps the PREVIOUS state object when nothing changed, so
+ * React bails out of the re-render. Without this, every useTicker consumer called
+ * setState with a fresh object literal each frame and re-rendered its entire page
+ * subtree at display refresh rate — while completely idle.
+ */
+export function ifChanged(next) {
+    return (prev) => {
+        if (!prev) return next;
+        const prevKeys = Object.keys(prev);
+        const nextKeys = Object.keys(next);
+        if (prevKeys.length !== nextKeys.length) return next;
+        for (const key of nextKeys) {
+            if (!Object.is(prev[key], next[key])) return next;
+        }
+        return prev;
+    };
+}
+
 /** Frame-paced sampler for the live readouts, so they never drive the gesture cost. */
 export function useTicker(fn, deps = []) {
     const saved = useRef(fn);

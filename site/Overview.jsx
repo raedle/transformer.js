@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../src/index.js';
 import Transformer from '../src/transformer.js';
-import { Band, DEMOS, Footer, Readout, useGestureCost, useTicker } from './chrome.jsx';
+import { Band, DEMOS, Footer, Readout, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
 import { boot, el } from './demos/scene.js';
 import { contourMap, node } from './demos/art.js';
 import { mountInstruments } from './demos/instruments.js';
@@ -98,11 +98,11 @@ function Hero() {
         const w = worldRef.current;
         if (!w || !w.elementMatrix) return;
         const d = matrixUtils.decompose(w.elementMatrix);
-        setLive({
+        setLive(ifChanged({
             zoom: `${d.scaleX.toFixed(3)}×`,
             rotation: `${d.rotation.toFixed(1)}°`,
             cost: cost.read()
-        });
+        }));
     });
 
     return (

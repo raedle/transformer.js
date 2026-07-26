@@ -32,7 +32,8 @@
     "build:lib": "vite build --config vite.lib.config.mjs",
     "build:site": "vite build",
     "deploy": "npm run build && gh-pages -d dist",
-    "build:theme": "astryx theme build site/theme.js"
+    "build:theme": "astryx theme build site/theme.js",
+    "bench": "npm run build:lib --silent && node bench/run.mjs"
   },
   "repository": {
     "type": "git",

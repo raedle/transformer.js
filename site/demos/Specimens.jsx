@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
-import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
+import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
 import { ammonite, moth, node as node2, quartz } from './art.js';
 
@@ -93,17 +93,20 @@ export function Specimens({ demo }) {
     useTicker(() => {
         const target = selected && selected.node.transformer;
         if (!target || !target.elementMatrix) {
-            setLive((l) => ({ ...l, cost: cost.read() }));
+            setLive((l) => {
+                const c = cost.read();
+                return c === l.cost ? l : { ...l, cost: c };
+            });
             return;
         }
         const d = matrixUtils.decompose(target.elementMatrix);
-        setLive({
+        setLive(ifChanged({
             scale: `${d.scaleX.toFixed(3)}, ${d.scaleY.toFixed(3)}`,
             rotation: `${d.rotation.toFixed(2)}°`,
             skew: d.skewX.toFixed(3),
             cost: cost.read(),
             matrix: target.elementMatrix
-        });
+        }));
     }, [selected]);
 
     return (
