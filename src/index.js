@@ -7,18 +7,21 @@ import ScaleTransform from './transforms/scale-transform';
 import SkewTransform from './transforms/skew-transform';
 import TransformGroup from './transforms/transform-group';
 import Transformer from './transformer';
+import TransformScene from './transform-scene';
 
 import { bind } from './extensions/bind';
-import { interactive } from './extensions/interactive';
+import { interact } from './extensions/interact';
 
 /**
- * Deprecated alias for `interactive`.
+ * Deprecated aliases.
  *
- * The library no longer uses Hammer.js -- gestures come from Pointer Events -- so the
- * name no longer means anything. Kept so existing callers keep working; prefer
- * `interactive`.
+ * `interact` is the primary name: a Transformer is transform state, Interact is that
+ * state plus input handling. `interactive` was the transitional name; `hammerize`
+ * referred to Hammer.js, which is no longer involved. Both kept so existing callers
+ * keep working.
  */
-const hammerize = interactive;
+const interactive = interact;
+const hammerize = interact;
 
 export {
     // utils
@@ -39,9 +42,11 @@ export {
 
     // core
     Transformer,
+    TransformScene,
 
     // extensions
     bind,
+    interact,
     interactive,
     hammerize
 };

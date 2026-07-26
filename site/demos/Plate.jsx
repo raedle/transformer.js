@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { interactive, matrix as matrixUtils } from '../../src/index.js';
+import { interact, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, centreWorld, el } from './scene.js';
 import { fernPlate, node } from './art.js';
@@ -51,7 +51,7 @@ export function Plate({ demo }) {
 
         let disposed = false;
         boot(async () => {
-            const t = await interactive(world);
+            const t = await interact(world);
             if (disposed) return;
             worldRef.current = t;
             centreWorld(t, stage);

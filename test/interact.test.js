@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { interactive } from '../src/extensions/interactive';
+import { interact } from '../src/extensions/interact';
 import { el, cleanup } from './helpers';
 
 afterEach(cleanup);
@@ -22,11 +22,11 @@ function nextFrame() {
     return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 }
 
-describe('interactive', () => {
+describe('interact', () => {
 
     it('pans by the pointer delta', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         pointer(node, 'pointerdown', 1, 100, 100);
         pointer(node, 'pointermove', 1, 150, 130);
@@ -44,7 +44,7 @@ describe('interactive', () => {
     // gesture-so-far would be applied twice.
     it('does not double-apply the drag so far when a second pointer lands', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         pointer(node, 'pointerdown', 1, 100, 100);
         pointer(node, 'pointermove', 1, 150, 100);
@@ -65,7 +65,7 @@ describe('interactive', () => {
 
     it('does not square the scale when a pointer is lifted and re-lands mid-pinch', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         pointer(node, 'pointerdown', 1, 0, 0);
         pointer(node, 'pointerdown', 2, 100, 0);
@@ -88,7 +88,7 @@ describe('interactive', () => {
 
     it('reports pinch scale and rotation', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         pointer(node, 'pointerdown', 1, 0, 0);
         pointer(node, 'pointerdown', 2, 100, 0);
@@ -106,7 +106,7 @@ describe('interactive', () => {
     // the PREVIOUS frame and committed that -- silently discarding the gesture.
     it('commits the gesture even when pointerup precedes the pending frame', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         // All in one task: no frame runs between the move and the release.
         pointer(node, 'pointerdown', 1, 0, 0);
@@ -123,7 +123,7 @@ describe('interactive', () => {
 
     it('does not start a gesture from a non-primary mouse button', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         pointer(node, 'pointerdown', 1, 0, 0, { button: 2, pointerType: 'mouse' });
         pointer(node, 'pointermove', 1, 120, 0);
@@ -135,7 +135,7 @@ describe('interactive', () => {
 
     it('respects enabled: false', async () => {
         const node = el(null);
-        const transformer = await interactive(node, { enabled: false });
+        const transformer = await interact(node, { enabled: false });
 
         pointer(node, 'pointerdown', 1, 0, 0);
         pointer(node, 'pointermove', 1, 80, 40);
@@ -147,7 +147,7 @@ describe('interactive', () => {
 
     it('honours the callback veto by suppressing the CSS write', async () => {
         const node = el(null);
-        const transformer = await interactive(node, { callback: () => false });
+        const transformer = await interact(node, { callback: () => false });
 
         pointer(node, 'pointerdown', 1, 0, 0);
         pointer(node, 'pointermove', 1, 40, 0);
@@ -172,7 +172,7 @@ describe('interactive', () => {
         const node = el(null);
         node.style.width = '120px';
         node.style.height = '80px';
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         const cursor = new DOMPoint(90, 25);
         const material = transformer.fromGlobalToLocal(cursor);
@@ -194,7 +194,7 @@ describe('interactive', () => {
         const node = el(null);
         node.style.width = '120px';
         node.style.height = '80px';
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         const cursor = new DOMPoint(90, 25);
         const material = transformer.fromGlobalToLocal(cursor);
@@ -219,7 +219,7 @@ describe('interactive', () => {
         const node = el(null);
         node.style.width = '120px';
         node.style.height = '80px';
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         pointer(node, 'pointerdown', 1, 40, 40);
         pointer(node, 'pointerdown', 2, 140, 40);
@@ -242,7 +242,7 @@ describe('interactive', () => {
 
     it('tears down listeners on destroy', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         transformer.destroy();
 

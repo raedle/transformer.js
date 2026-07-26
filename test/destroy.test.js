@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import Transformer from '../src/transformer';
 import { bind } from '../src/extensions/bind';
-import { interactive } from '../src/extensions/interactive';
+import { interact } from '../src/extensions/interact';
 import { el, cleanup } from './helpers';
 
 afterEach(cleanup);
@@ -25,13 +25,13 @@ describe('destroy', () => {
         expect(node.transformer).toBe(second);
     });
 
-    // Built with interactive(), not `new Transformer()`: the render-layer expandos are
+    // Built with interact(), not `new Transformer()`: the render-layer expandos are
     // set by the extension, so constructing directly would leave five of the six
     // assertions below trivially true and the test would pass even if destroy() removed
     // nothing but `transformer`.
     it('removes every expando it set (B1, B3)', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         // Guard the premise.
         expect(node.transformer).toBe(transformer);
@@ -55,7 +55,7 @@ describe('destroy', () => {
     // used to throw "Cannot read properties of undefined (reading 'nodeType')".
     it('does not throw from a frame queued before destroy', async () => {
         const node = el(null);
-        const transformer = await interactive(node);
+        const transformer = await interact(node);
 
         const errors = [];
         const onError = (event) => errors.push(event.message || String(event.reason));

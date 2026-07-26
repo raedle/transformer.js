@@ -9,12 +9,16 @@
       "import": "./dist/transformer.mjs",
       "require": "./dist/transformer.umd.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./react": {
+      "import": "./dist/react.mjs"
+    }
   },
   "sideEffects": false,
   "files": [
     "dist/transformer.mjs",
     "dist/transformer.umd.js",
+    "dist/react.mjs",
     "LICENSE",
     "README.md"
   ],
@@ -29,7 +33,7 @@
     "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "prepack": "npm run build:lib",
     "build": "npm run clean && npm run build:site && npm run build:lib",
-    "build:lib": "vite build --config vite.lib.config.mjs",
+    "build:lib": "vite build --config vite.lib.config.mjs && vite build --config vite.react.config.mjs",
     "build:site": "vite build",
     "deploy": "npm run build && gh-pages -d dist",
     "build:theme": "astryx theme build site/theme.js",
@@ -73,5 +77,13 @@
     "react-dom": "^19.2.8",
     "vite": "^8.1.5",
     "vitest": "^4.1.10"
+  },
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { interactive, matrix as matrixUtils } from '../../src/index.js';
+import { interact, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
 import { ammonite, moth, node as node2, quartz } from './art.js';
@@ -54,13 +54,13 @@ export function Specimens({ demo }) {
 
         let disposed = false;
         boot(async () => {
-            const trayTransformer = await interactive(tray);
+            const trayTransformer = await interact(tray);
             if (disposed) return;
             trayTransformer._translateTransform.set(
                 stage.clientWidth / 2, stage.clientHeight / 2
             );
             trayTransformer.reapplyTransforms();
-            await Promise.all(cards.map((c) => interactive(c.node)));
+            await Promise.all(cards.map((c) => interact(c.node)));
         }, () => disposed);
 
         const active = new Set();

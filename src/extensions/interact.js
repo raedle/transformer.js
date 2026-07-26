@@ -7,11 +7,11 @@ import GestureRecognizer from '../utils/gesture-recognizer';
 import { bind } from './bind';
 
 /**
- * Makes an element interactive: pan, pinch and rotate via mouse, touch or pen.
+ * Interact: a Transformer plus input handling.
  *
- * This used to be `hammerize` and required Hammer.js on the page. It now uses the
- * platform's Pointer Events through {@see GestureRecognizer}, so the library has no
- * runtime dependencies at all.
+ * The naming rule across the library: a TRANSFORMER is transform state, INTERACT is
+ * that state wired to pan, pinch and rotate input (mouse, touch and pen, via Pointer
+ * Events), and TRANSFORMABLE is the declarative React component over both.
  *
  * @param {Element} obj The element to make interactive.
  * @param {Object} options
@@ -26,7 +26,7 @@ import { bind } from './bind';
  * @param {Boolean} options.debug Render a visual transform origin.
  * @returns {Promise<Transformer>} Resolves with the element's transformer.
  */
-const interactive = (obj, options) => {
+const interact = (obj, options) => {
 
     return new Promise((resolve, reject) => {
 
@@ -269,4 +269,4 @@ const interactive = (obj, options) => {
     });
 };
 
-export { interactive };
+export { interact };

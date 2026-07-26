@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { interactive, matrix as matrixUtils } from '../../src/index.js';
+import { interact, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
 import { node as art } from './art.js';
@@ -65,13 +65,13 @@ export function Orrery({ demo }) {
         let disposed = false;
         boot(async () => {
             const started = performance.now();
-            const rootTransformer = await interactive(root);
+            const rootTransformer = await interact(root);
             if (disposed) return;
             rootTransformer._translateTransform.set(
                 stage.clientWidth / 2 - 190, stage.clientHeight / 2 - 190
             );
             rootTransformer.reapplyTransforms();
-            await Promise.all(rings.map((r) => interactive(r)));
+            await Promise.all(rings.map((r) => interact(r)));
             if (disposed) return;
             setBind(`${(performance.now() - started).toFixed(0)} ms`);
             leafRef.current = rings[rings.length - 1].transformer;

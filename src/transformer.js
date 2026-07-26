@@ -247,6 +247,16 @@ export default class Transformer {
     }
 
     refreshLayoutChain() {
+        // Managed mode's whole point: layout was measured at registration and is
+        // re-measured only when the scene is told something changed. Observed mode
+        // must re-measure every time, because nothing announces layout changes.
+        if (this._scene) {
+            if (!this._scene.layoutValid) {
+                this._scene.refreshLayout();
+            }
+            return;
+        }
+
         const { transformers } = this.walkHierarchy();
 
         for (let i = 0; i < transformers.length; i++) {
@@ -431,6 +441,11 @@ export default class Transformer {
      * @memberOf Transformer
      */
     getParentTransformer() {
+        // Scene-managed: the parent was declared, not discovered.
+        if (this._scene) {
+            return this._sceneParent;
+        }
+
         let parent = this.element.parentElement;
 
         while (parent) {
@@ -610,6 +625,21 @@ export default class Transformer {
     walkHierarchy() {
         const transformers = [];
         let ancestor = null;
+
+        // Scene-managed: follow the declared parent links instead of walking the DOM.
+        // Built leaf-first then reversed — the same root-first contract as the walk.
+        if (this._scene) {
+            for (let t = this; t; t = t._sceneParent) {
+                transformers.push({
+                    transformer: t,
+                    renderTransform: t.element.renderTransform
+                });
+            }
+
+            transformers.reverse();
+
+            return { transformers, ancestor: window.document.body };
+        }
 
         let parent = this.element;
         do {

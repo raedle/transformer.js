@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { interactive, matrix as matrixUtils } from '../../src/index.js';
+import { interact, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
 import { contourMap, node } from './art.js';
@@ -65,7 +65,7 @@ export function Atlas({ demo }) {
         let disposed = false;
 
         boot(async () => {
-            const worldTransformer = await interactive(world);
+            const worldTransformer = await interact(world);
             if (disposed) return;
             worldRef.current = worldTransformer;
             worldTransformer._translateTransform.set(
@@ -73,7 +73,7 @@ export function Atlas({ demo }) {
             );
             worldTransformer.reapplyTransforms();
 
-            await Promise.all(pins.map((pin) => interactive(pin.node, {
+            await Promise.all(pins.map((pin) => interact(pin.node, {
                 // The comparison lives here: same gesture, different arithmetic.
                 callback() { return true; },
                 pan: true

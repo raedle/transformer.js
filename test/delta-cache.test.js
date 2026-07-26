@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import Transformer from '../src/transformer';
-import { interactive } from '../src/extensions/interactive';
+import { interact } from '../src/extensions/interact';
 import { el, cleanup } from './helpers';
 
 afterEach(cleanup);
@@ -53,8 +53,8 @@ describe('delta conversion cache', () => {
         const root = el(null);
         const child = el(null, root);
 
-        const rootTransformer = await interactive(root);
-        const childTransformer = await interactive(child);
+        const rootTransformer = await interact(root);
+        const childTransformer = await interact(child);
 
         expect(childTransformer.fromGlobalToLocalDelta(new DOMPoint(100, 0)).x)
             .toBeCloseTo(100, 3);
@@ -80,7 +80,7 @@ describe('delta conversion cache', () => {
 
     it('is not invalidated by this element\'s own render layer', async () => {
         const node = el(null);
-        const t = await interactive(node);
+        const t = await interact(node);
 
         const before = t.fromGlobalToLocalDelta(new DOMPoint(100, 0));
 

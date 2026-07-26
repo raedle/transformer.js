@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { interactive, matrix as matrixUtils } from '../src/index.js';
+import { interact, matrix as matrixUtils } from '../src/index.js';
 import Transformer from '../src/transformer.js';
 import { Band, DEMOS, Footer, Readout, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
 import { boot, el } from './demos/scene.js';
@@ -7,7 +7,7 @@ import { contourMap, node } from './demos/art.js';
 import { mountInstruments } from './demos/instruments.js';
 
 const API = [
-    ['interactive(element, options)', 'Promise<Transformer>',
+    ['interact(element, options)', 'Promise<Transformer>',
         'Makes an element pan, pinch and rotate. Resolves once bound.'],
     ['bind(element, callback, debug)', 'Promise<Transformer>',
         'Binds a transformer without any gesture handling.'],
@@ -69,14 +69,14 @@ function Hero() {
 
         let disposed = false;
         boot(async () => {
-            const worldTransformer = await interactive(world);
+            const worldTransformer = await interact(world);
             if (disposed) return;
             worldRef.current = worldTransformer;
             worldTransformer._translateTransform.set(
                 stage.clientWidth / 2 - 500, stage.clientHeight / 2 - 300
             );
             worldTransformer.reapplyTransforms();
-            await Promise.all(notes.map((n) => interactive(n)));
+            await Promise.all(notes.map((n) => interact(n)));
         }, () => disposed);
 
         const instruments = mountInstruments(stage, (event) => {
@@ -162,7 +162,7 @@ export function Overview() {
                     <pre className="matrix cm-code">{`npm install transformer.js`}</pre>
                     <pre className="matrix cm-code">{`import { interactive } from 'transformer.js';
 
-const transformer = await interactive(document.querySelector('.card'), {
+const transformer = await interact(document.querySelector('.card'), {
     pan: true,
     pinch: true,
     rotate: true,

@@ -21,7 +21,9 @@ describe('harness', () => {
         expect(typeof lib.Transformer).toBe('function');
         expect(typeof lib.Transform).toBe('function');
         expect(typeof lib.bind).toBe('function');
-        expect(typeof lib.hammerize).toBe('function');
+        expect(typeof lib.interact).toBe('function');
+        expect(lib.interactive).toBe(lib.interact);
+        expect(lib.hammerize).toBe(lib.interact);
         expect(typeof lib.matrix.fromElement).toBe('function');
     });
 });

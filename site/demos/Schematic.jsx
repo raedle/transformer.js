@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { interactive, matrix as matrixUtils } from '../../src/index.js';
+import { interact, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, ifChanged, useGestureCost, useTicker } from '../chrome.jsx';
 
 import { boot } from './scene.js';
@@ -94,10 +94,10 @@ export function Schematic({ demo }) {
 
         let disposed = false;
         boot(async () => {
-            const rootTransformer = await interactive(root);
+            const rootTransformer = await interact(root);
             if (disposed) return;
             rootRef.current = rootTransformer;
-            await Promise.all(groups.map((g) => interactive(g.node)));
+            await Promise.all(groups.map((g) => interact(g.node)));
         }, () => disposed);
 
         const onDown = (event) => {
