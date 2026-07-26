@@ -278,4 +278,61 @@ describe('layout precision', () => {
             scroller.remove();
         }
     });
+
+    // offsetLeft/top and computed left/top both measure from the offsetParent's
+    // PADDING edge, but an ancestor's transform space starts at its border-box
+    // origin -- so its border width sat outside the recovered layout entirely.
+    it('accounts for a border on the parent transformer element', () => {
+        const root = document.createElement('div');
+        root.style.cssText =
+            'position:absolute;left:20px;top:20px;width:300px;height:300px;' +
+            'border:7px solid transparent;transform:rotate(15deg)';
+        const child = document.createElement('div');
+        child.style.cssText =
+            'position:absolute;left:40px;top:30px;width:60px;height:60px;transform:rotate(-25deg)';
+        root.appendChild(child);
+        document.body.appendChild(root);
+
+        try {
+            new Transformer(root);
+            const childTransformer = new Transformer(child);
+
+            const expected = groundTruth(child, 12, 9);
+            const actual = childTransformer.fromLocalToGlobal(new DOMPoint(12, 9));
+
+            // Was off by the border width, rotated: ~9.9px for hypot(7, 7) at 15 deg.
+            expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(0.02);
+        } finally {
+            root.remove();
+        }
+    });
+
+    it('accounts for bordered plain elements between two transformers', () => {
+        const root = document.createElement('div');
+        root.style.cssText =
+            'position:absolute;left:10px;top:10px;width:400px;height:400px;transform:rotate(9deg)';
+        const mid = document.createElement('div');
+        mid.style.cssText =
+            'position:relative;left:25px;top:15px;width:300px;height:300px;' +
+            'border:3px solid transparent';
+        const child = document.createElement('div');
+        child.style.cssText =
+            'position:absolute;left:50px;top:35px;width:60px;height:60px;transform:rotate(30deg)';
+
+        mid.appendChild(child);
+        root.appendChild(mid);
+        document.body.appendChild(root);
+
+        try {
+            new Transformer(root);
+            const childTransformer = new Transformer(child);
+
+            const expected = groundTruth(child, 5, 8);
+            const actual = childTransformer.fromLocalToGlobal(new DOMPoint(5, 8));
+
+            expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(0.02);
+        } finally {
+            root.remove();
+        }
+    });
 });

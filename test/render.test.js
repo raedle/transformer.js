@@ -134,11 +134,21 @@ describe('rendering to the DOM', () => {
             return true;
         });
 
+        // The throw escapes the rAF callback onto window, by design — a user
+        // callback's bug should surface in the console, not vanish. Absorb exactly
+        // that one error so the runner does not report it as unhandled.
+        const absorb = (event) => {
+            if (event.error && event.error.message === 'callback blew up') {
+                event.preventDefault();
+            }
+        };
+        window.addEventListener('error', absorb);
+
         transformer._translateTransform.set(10, 0);
         try {
             await transformer.reapplyTransforms();
-        } catch {
-            // The throw propagates out of the frame; that is not what is under test.
+        } finally {
+            window.removeEventListener('error', absorb);
         }
         await nextFrame();
 

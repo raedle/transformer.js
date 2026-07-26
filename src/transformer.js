@@ -334,6 +334,16 @@ export default class Transformer {
             }
 
             node = node.offsetParent;
+
+            // Both branches above measure from the offsetParent's PADDING edge, but
+            // transforms (and this affine) are anchored at border-box origins, so the
+            // offsetParent's border sits between the two and must be added back --
+            // computed values, not clientLeft/Top, which are rounded to integers.
+            if (node) {
+                const parentStyle = liveStyle(node);
+                x += parseFloat(parentStyle.borderLeftWidth) || 0;
+                y += parseFloat(parentStyle.borderTopWidth) || 0;
+            }
         }
 
         // Scroll. offsetLeft is measured inside the offsetParent's padding edge and
@@ -1031,6 +1041,12 @@ export default class Transformer {
         // is deleted below, so cancel it and mark the instance dead — the guard in
         // updateElement covers the case where the frame has already been dequeued.
         this._destroyed = true;
+
+        // A destroyed transformer must never linger in a scene's member list —
+        // the scene's next refreshLayout() would dereference this.element.
+        if (this._scene) {
+            this._scene.remove(this);
+        }
 
         if (this._pendingFrame !== null && this._pendingFrame !== undefined) {
             window.cancelAnimationFrame(this._pendingFrame);

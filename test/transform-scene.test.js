@@ -142,4 +142,44 @@ describe('TransformScene', () => {
         expect(childEl.transformer).toBeUndefined();
         expect(scene.size).toBe(0);
     });
+
+    // React StrictMode replays effects, so the same element gets add()ed twice and
+    // bind() dedupes to one transformer. Registration must be idempotent — a double
+    // push left one entry behind after remove(), and the stranded (later destroyed)
+    // transformer crashed the scene's next refreshLayout().
+    it('registers an element only once, however often it is added', async () => {
+        const element = el(null);
+        const scene = new TransformScene();
+
+        const first = await scene.add(element);
+        const second = await scene.add(element);
+
+        try {
+            expect(second).toBe(first);
+            expect(scene.size).toBe(1);
+
+            scene.remove(first);
+            expect(scene.size).toBe(0);
+        } finally {
+            scene.destroy();
+            first.destroy();
+        }
+    });
+
+    it('drops a directly destroyed member from the scene', async () => {
+        const rootEl = el(null);
+        const childEl = el(null, rootEl);
+        const scene = new TransformScene();
+        const root = await scene.add(rootEl);
+        await scene.add(childEl, { parent: root });
+
+        // Destroying a member without telling the scene must still unregister it —
+        // otherwise refreshLayout() dereferences the destroyed element.
+        childEl.transformer.destroy();
+
+        expect(scene.size).toBe(1);
+        expect(() => scene.refreshLayout()).not.toThrow();
+
+        scene.destroy();
+    });
 });

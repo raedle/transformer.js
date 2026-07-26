@@ -80,6 +80,13 @@ export default class TransformScene {
             throw new Error(`scene has been destroyed`);
         }
 
+        // add()/interact() dedupe to one transformer per element, so a second
+        // registration of the same element (React StrictMode replays effects) must be
+        // idempotent — pushing twice would strand one entry when remove() splices.
+        if (this._members.includes(transformer)) {
+            return transformer;
+        }
+
         let parentTransformer = null;
 
         if (parent) {
