@@ -16,6 +16,11 @@
  */
 
 :root {
+    /* Font stacks are declared HERE, not in the theme: the theme builder wraps
+       every token in light-dark(), which is invalid inside font-family — the
+       var silently fell back to Avenir and no "mono" was ever monospaced. */
+    --cm-sans: 'Avenir Next', 'Avenir', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --cm-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
     --cm-header-h: 56px;
     --cm-rail-w: 288px;
     --cm-gutter: 28px;
@@ -443,118 +448,198 @@ body {
 
 /* The masthead band: full-bleed graph paper, so the hero reads as the bench the
    whole page sits on — the stage inside it is plain white by contrast. */
+/* Most of the first viewport, not all: the metric strip below stays
+   partially discoverable, which is the invitation to scroll. */
 .cm-masthead-band {
+    display: flex;
+    align-items: center;
+    min-height: calc(100vh - var(--cm-header-h) - 96px);
     border-bottom: 1px solid var(--cm-rule);
     background-color: var(--cm-panel-sunken);
     background-image:
         linear-gradient(var(--cm-grid) 1px, transparent 1px),
         linear-gradient(90deg, var(--cm-grid) 1px, transparent 1px);
     background-size: 32px 32px;
-    padding: 40px 0 36px;
+    padding: 36px 0;
 }
-.cm-masthead-copy h1 {
-    margin: 0 0 12px;
-    font-size: 27px;
-    line-height: 1.18;
-    font-weight: 600;
-    letter-spacing: -0.02em;
-    max-width: 21ch;
-}
-.cm-lede { font-size: 16.5px; max-width: 56ch; color: var(--color-text); }
-.cm-meta { color: var(--color-text-secondary); margin-top: 12px; }
+.cm-masthead-band .cm-page { width: 100%; }
 
-.cm-hero-install {
-    display: inline-flex; align-items: center; gap: 8px;
-    margin-top: 16px;
-    padding: 8px 12px;
-    background: var(--cm-header);
-    color: var(--cm-header-text);
+.cm-eyebrow { margin-bottom: 12px; }
+.cm-product {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin: 0 0 14px;
+    font-size: 42px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+}
+.cm-product em { font-style: normal; color: var(--cm-coral); }
+/* The header logo is drawn for charcoal; on paper the ghost frame turns to ink. */
+.cm-product .cm-logo .lg-ghost { stroke: var(--color-text-tertiary); }
+
+.cm-lede { font-size: 16.5px; max-width: 48ch; color: var(--color-text); }
+.cm-meta { color: var(--color-text-secondary); margin-top: 14px; }
+
+.cm-cta { display: flex; gap: 10px; margin: 20px 0 18px; }
+.cm-btn-primary {
+    display: inline-block;
+    padding: 10px 18px;
+    background: var(--cm-coral);
+    color: #fff;
     border-radius: 3px;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14.5px;
+}
+.cm-btn-primary:hover { filter: brightness(0.94); }
+.cm-btn-ghost {
+    padding: 10px 18px;
+    background: var(--cm-panel);
+    color: var(--color-text);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 3px;
+    font-size: 14.5px;
+    font-family: inherit;
+    cursor: pointer;
+}
+.cm-btn-ghost:hover { border-color: var(--cm-coral); color: var(--cm-coral); }
+
+/* Install, for every package manager. */
+.cm-install {
+    max-width: 400px;
+    border: 1px solid var(--cm-rule-strong);
+    background: var(--cm-panel);
+    border-radius: 3px;
+    overflow: hidden;
+}
+.cm-install-tabs { display: flex; border-bottom: 1px solid var(--cm-rule); }
+.cm-install-tabs button {
+    position: relative;
+    padding: 7px 13px;
+    font-size: 11.5px;
+    color: var(--color-text-secondary);
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+.cm-install-tabs button[data-active='true'] { color: var(--color-text); }
+.cm-install-tabs button[data-active='true']::after {
+    content: '';
+    position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px;
+    background: var(--cm-coral);
+}
+.cm-install-cmd {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 9px 12px;
     font-size: 12.5px;
 }
-.cm-hero-install::before { content: '$'; color: var(--cm-coral); }
+.cm-install-cmd::before { content: '$'; color: var(--cm-coral); }
+.cm-install-cmd span { flex: 1; }
+.cm-install-cmd button {
+    font-family: var(--cm-mono); font-size: 11px;
+    color: var(--color-text-secondary);
+    background: var(--cm-panel-sunken);
+    border: 1px solid var(--cm-rule);
+    border-radius: 3px;
+    padding: 3px 9px;
+    cursor: pointer;
+}
+.cm-install-cmd button:hover { color: var(--cm-coral); border-color: var(--cm-coral); }
 
-/* The live hero: three nested transformers on a plain white bench. */
+/* The calibration surface. The hard 18px offset shadow is a translation drawn
+   in ink — stacked paper, not material elevation: no blur, no radius. */
 .cm-hero-live {
     border: 1px solid var(--cm-rule-strong);
-    border-radius: 5px;
-    overflow: hidden;
     background: var(--cm-panel);
+    box-shadow: 18px 18px 0 0 color-mix(in srgb, var(--color-text) 14%, transparent);
+    margin: 0 18px 18px 0;
 }
 .cm-hero-stage {
     position: relative;
-    height: 380px;
+    height: clamp(380px, 56vh, 580px);
     overflow: hidden;
     background: var(--cm-panel);
     touch-action: none;
 }
 .cm-hero-hint {
-    position: absolute; left: 10px; top: 8px; z-index: 5;
+    position: absolute; left: 12px; top: 10px; z-index: 5;
     font-size: 9.5px; letter-spacing: 0.07em; text-transform: uppercase;
     color: var(--color-text-tertiary);
     pointer-events: none;
 }
 
-.hero-frame {
-    position: absolute;
-    background: var(--cm-panel);
-    border: 1px solid var(--cm-rule-strong);
-    border-radius: 4px;
-    cursor: grab;
-    touch-action: none;
+/* Axes with tick marks: this is an instrument's surface, it has coordinates. */
+.cm-axis-x, .cm-axis-y { position: absolute; pointer-events: none; opacity: 0.6; }
+.cm-axis-x {
+    left: 30px; right: 14px; bottom: 24px; height: 6px;
+    border-top: 1px solid var(--cm-rule-strong);
+    background-image: repeating-linear-gradient(90deg,
+        var(--cm-rule-strong) 0 1px, transparent 1px 40px);
 }
-.hero-frame:active { cursor: grabbing; }
-.hero-frame > b {
+.cm-axis-y {
+    top: 14px; bottom: 24px; left: 30px; width: 6px;
+    border-left: 1px solid var(--cm-rule-strong);
+    background-image: repeating-linear-gradient(180deg,
+        var(--cm-rule-strong) 0 1px, transparent 1px 40px);
+}
+
+.hero-obj { position: absolute; cursor: grab; touch-action: none; }
+.hero-obj:active { cursor: grabbing; }
+.hero-obj > b {
     position: absolute; left: 8px; top: 6px;
-    font-size: 9px; font-weight: 500; letter-spacing: 0.09em;
-    color: var(--color-text-tertiary);
+    font-size: 9.5px; font-weight: 500; letter-spacing: 0.09em;
     pointer-events: none;
+    color: var(--color-text-tertiary);
 }
-/* Sized so the whole nest — rotations included — stays inside the stage. */
-.hero-frame.outer { left: 13%; top: 12%; width: 72%; height: 68%; }
-.hero-frame.mid { left: 18%; top: 20%; width: 62%; height: 58%; }
 
-.hero-target {
-    position: absolute;
-    left: 50%; top: 50%;
-    width: 104px; height: 104px;
-    margin: -52px 0 0 -52px;
-    background: var(--cm-panel);
+/* 01: a large translucent parent — an ink wash, so overlap reads as depth. */
+.hero-parent {
+    left: 14%; top: 11%; width: 70%; height: 68%;
+    background: color-mix(in srgb, var(--color-text) 4%, transparent);
+    border: 1px solid var(--cm-rule-strong);
+}
+/* 02: the warm-yellow child panel. */
+.hero-panel {
+    left: 17%; top: 21%; width: 58%; height: 54%;
+    background: color-mix(in srgb, var(--cm-yellow) 15%, var(--cm-panel));
+    border: 1px solid var(--cm-yellow);
+}
+.hero-panel > b { color: var(--cm-yellow); }
+/* 03: the coral reticle. */
+.hero-reticle {
+    left: 50%; top: 52%;
+    width: 100px; height: 100px;
+    margin: -50px 0 0 -50px;
+    background: color-mix(in srgb, var(--cm-panel) 72%, transparent);
     border: 1px solid var(--cm-coral);
-    border-radius: 4px;
-    cursor: grab;
-    touch-action: none;
 }
-.hero-target:active { cursor: grabbing; }
-/* While held, the grabbed frame announces itself. :active marks the whole
-   ancestor chain, so an ancestor whose descendant is the pressed element
-   drops its outline — only the innermost frame lights up. */
-.hero-frame:active, .hero-target:active, .api-card:active {
-    outline: 2px solid var(--cm-coral);
-    outline-offset: 3px;
-}
-.hero-frame:active:has(:active) { outline: none; }
-.hero-target-art { display: block; width: 100%; height: 100%; pointer-events: none; }
-.hero-target-art .ring { fill: none; stroke: var(--cm-coral); stroke-width: 1.1; }
-.hero-target-art .ring:nth-child(2) { opacity: 0.6; }
-.hero-target-art .ring:nth-child(3) { opacity: 0.35; }
-.hero-target-art .hair { stroke: var(--cm-coral); stroke-width: 0.8; opacity: 0.7; }
-.hero-target-art .tick { stroke: var(--cm-cyan); stroke-width: 1.6; }
-.hero-target-art .pip { fill: var(--cm-coral); }
+.hero-reticle > b { color: var(--cm-coral); left: 6px; top: 4px; font-size: 8px; }
+.hero-reticle-art { display: block; width: 100%; height: 100%; pointer-events: none; }
+.hero-reticle-art .ring { fill: none; stroke: var(--cm-coral); stroke-width: 1.2; }
+.hero-reticle-art .ring.faint { opacity: 0.45; }
+.hero-reticle-art .hair { stroke: var(--cm-coral); stroke-width: 0.8; opacity: 0.7; }
+.hero-reticle-art .tick { stroke: var(--cm-coral); stroke-width: 1.8; }
+.hero-reticle-art .pip { fill: var(--cm-coral); }
 
+/* Telemetry: the selected object, and its matrix, live. */
 .cm-hero-status {
-    display: flex; flex-wrap: wrap; gap: 4px 26px;
-    padding: 9px 12px;
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px;
+    padding: 10px 14px;
     border-top: 1px solid var(--cm-rule);
-    font-size: 11.5px;
+    font-size: 12px;
 }
-.cm-hero-status span { display: inline-flex; align-items: baseline; gap: 7px; }
-.cm-hero-status i {
-    font-style: normal; letter-spacing: 0.07em; text-transform: uppercase;
-    font-size: 9.5px; color: var(--color-text-tertiary);
+.cm-hero-status .sel {
+    color: var(--cm-coral);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 10.5px;
+    min-width: 96px;
 }
-.cm-hero-status b { font-weight: 500; min-width: 52px; }
-.cm-hero-status b.sig { color: var(--cm-coral); }
+.cm-hero-status .mx { color: var(--color-text); white-space: nowrap; overflow-x: auto; }
+
+.api-card:active { outline: 2px solid var(--cm-coral); outline-offset: 3px; }
 
 .cm-figure { padding: 14px 15px; }
 .cm-figure-v {
@@ -574,8 +659,16 @@ code {
 }
 
 @media (max-width: 900px) {
-    .cm-masthead h1 { font-size: 23px; }
-    .cm-hero-stage { height: 320px; }
+    .cm-product { font-size: 32px; gap: 11px; }
+    .cm-product .cm-logo { width: 40px; height: 40px; }
+    /* The scene must not shrink to a thumbnail when the columns stack. */
+    .cm-hero-stage { height: clamp(340px, 52vh, 480px); }
+    .cm-hero-live {
+        margin: 0 12px 12px 0;
+        box-shadow: 12px 12px 0 0 color-mix(in srgb, var(--color-text) 14%, transparent);
+    }
+    .cm-masthead-band { min-height: 0; }
+    .cm-cta { flex-wrap: wrap; }
 }
 
 /* ---- v3: grouped navigation --------------------------------------------- */
@@ -589,8 +682,13 @@ code {
     background: transparent; border: 0; border-radius: 3px;
     padding: 5px 9px; cursor: pointer;
 }
-.cm-navgroup-btn .chev { font-size: 8px; opacity: 0.7; }
-.cm-navgroup-btn:hover { color: var(--cm-header-text); background: rgba(255,255,255,0.06); }
+.cm-navgroup-btn .chev { font-size: 8px; opacity: 0.7; transition: transform 130ms ease; }
+.cm-navgroup[data-open='true'] .chev { transform: rotate(180deg); }
+.cm-navgroup-btn:hover,
+.cm-navgroup[data-open='true'] .cm-navgroup-btn {
+    color: var(--cm-header-text);
+    background: rgba(255,255,255,0.08);
+}
 .cm-navgroup-btn[data-active='true'] { color: var(--cm-header-text); }
 .cm-navgroup-btn[data-active='true']::after {
     content: '';
@@ -599,7 +697,8 @@ code {
 }
 
 .cm-navpanel {
-    position: absolute; left: 0; top: calc(100% + 9px);
+    border-top: 2px solid var(--group-accent, var(--cm-coral));
+    position: absolute; left: 0; top: calc(100% + 6px);
     width: 340px; max-height: min(66vh, 560px); overflow-y: auto;
     background: var(--cm-panel);
     border: 1px solid var(--cm-rule-strong);
@@ -607,6 +706,12 @@ code {
     padding: 5px;
     z-index: 60;
     box-shadow: 0 12px 34px rgba(0,0,0,0.18);
+}
+.cm-navpanel-head {
+    padding: 7px 9px 5px;
+    border-bottom: 1px solid var(--cm-rule);
+    color: var(--group-accent, var(--cm-coral));
+    margin-bottom: 4px;
 }
 .cm-navpanel a {
     display: grid;

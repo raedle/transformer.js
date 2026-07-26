@@ -50,20 +50,22 @@ export function useColorMode() {
 
 /* ---- header ----------------------------------------------------------------- */
 
-function NavGroup({ group, route, open, onToggle }) {
+function NavGroup({ group, route, open, onToggle, onHoverOpen, onHoverClose }) {
     const pages = byGroup(group.id);
     const active = pages.some((p) => p.route === route);
 
     return (
-        <div className="cm-navgroup" data-open={open}>
+        <div className="cm-navgroup" data-open={open}
+            style={{ '--group-accent': group.accent }}
+            onPointerEnter={onHoverOpen} onPointerLeave={onHoverClose}>
             <button className="cm-navgroup-btn" data-active={active}
-                style={{ '--group-accent': group.accent }}
-                onClick={onToggle}>
+                aria-expanded={open} onClick={onToggle}>
                 {group.label}
                 <span className="chev" aria-hidden>▾</span>
             </button>
             {open && (
-                <div className="cm-navpanel registration">
+                <div className="cm-navpanel">
+                    <div className="cm-navpanel-head label">{group.label}</div>
                     {pages.map((p) => (
                         <a key={p.route} href={`#/${p.route}`}
                             data-active={p.route === route}
@@ -114,6 +116,23 @@ function MobileMenu({ route, onClose }) {
 export function Header({ route, mode, onCycleMode }) {
     const [openGroup, setOpenGroup] = useState(null);
     const [menuOpen, setMenuOpen] = useState(false);
+    const hoverTimer = useRef(0);
+    // Hover-open only where hover exists; on touch the button click does the work.
+    const canHover = useMemo(
+        () => typeof window.matchMedia === 'function' && window.matchMedia('(hover: hover)').matches,
+        []
+    );
+
+    const hoverOpen = (id) => {
+        if (!canHover) return;
+        clearTimeout(hoverTimer.current);
+        setOpenGroup(id);
+    };
+    const hoverClose = () => {
+        if (!canHover) return;
+        clearTimeout(hoverTimer.current);
+        hoverTimer.current = setTimeout(() => setOpenGroup(null), 180);
+    };
 
     // Any navigation or outside click closes the panel.
     useEffect(() => { setOpenGroup(null); setMenuOpen(false); }, [route]);
@@ -138,7 +157,9 @@ export function Header({ route, mode, onCycleMode }) {
                 {GROUPS.map((group) => (
                     <NavGroup key={group.id} group={group} route={route}
                         open={openGroup === group.id}
-                        onToggle={() => setOpenGroup(openGroup === group.id ? null : group.id)} />
+                        onToggle={() => setOpenGroup(openGroup === group.id ? null : group.id)}
+                        onHoverOpen={() => hoverOpen(group.id)}
+                        onHoverClose={hoverClose} />
                 ))}
             </nav>
             <div className="cm-header-end">
@@ -191,8 +212,6 @@ export function Footer() {
             <span>zero runtime dependencies</span>
             <span className="sep">/</span>
             <a href="https://github.com/raedle/transformer.js">source</a>
-            <span className="sep">/</span>
-            <span>set in Avenir Next and SF Mono</span>
         </footer>
     );
 }

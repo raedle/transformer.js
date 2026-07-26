@@ -33,12 +33,15 @@ function svg(tag, attrs) {
  * @param {Function} resolve Given an event, returns the transformer to read against.
  * @returns {Object} { read, destroy } — read() yields the current coordinates.
  */
-export function mountInstruments(stage, resolve) {
+export function mountInstruments(stage, resolve, { onSelect } = {}) {
     const layer = svg('svg', { class: 'cm-instr' });
     const axisX = svg('line', { class: 'cm-instr-axis x' });
     const axisY = svg('line', { class: 'cm-instr-axis y' });
     const originDot = svg('circle', { class: 'cm-instr-origin', r: '2.5' });
-    layer.append(axisX, axisY, originDot);
+    // Four corner brackets mark the selected object, drawn in stage space from the
+    // object's own corners via fromLocalToGlobal — so they rotate and scale with it.
+    const brackets = [0, 1, 2, 3].map(() => svg('path', { class: 'cm-instr-bracket' }));
+    layer.append(axisX, axisY, originDot, ...brackets);
 
     const cross = document.createElement('div');
     cross.className = 'cm-instr-cross';
@@ -48,7 +51,7 @@ export function mountInstruments(stage, resolve) {
     stage.append(layer, cross);
 
     const state = { local: null, global: null, target: null };
-    let selectedElement = null;
+    let selected = null;
     let lastEvent = null;
     let dirty = false;
     let lastLabel = '';
@@ -67,24 +70,24 @@ export function mountInstruments(stage, resolve) {
     };
 
     /**
-     * Sticky selection: the last object grabbed keeps an outline, so it is always
-     * clear which thing the readouts describe. Elements that fill the stage (a
-     * camera plane, a world container) are exempt — outlining the whole stage
-     * reads as a broken border, not a selection.
+     * Sticky selection: the last object grabbed keeps its corner brackets until
+     * something else — or the empty stage — is clicked. Elements that fill the
+     * stage (a camera plane, a world container) are exempt: bracketing the whole
+     * stage reads as a broken border, not a selection.
      */
     const select = (transformer) => {
-        const element = transformer && transformer.element;
-        if (selectedElement === element) return;
-        if (selectedElement) delete selectedElement.dataset.cmSelected;
-        selectedElement = null;
-        if (!element || !(element instanceof HTMLElement)) return;
-
-        const stageRect = stage.getBoundingClientRect();
-        const rect = element.getBoundingClientRect();
-        if (rect.width * rect.height >= stageRect.width * stageRect.height * 0.8) return;
-
-        element.dataset.cmSelected = 'true';
-        selectedElement = element;
+        let next = transformer || null;
+        const element = next && next.element;
+        if (element) {
+            const stageRect = stage.getBoundingClientRect();
+            const rect = element.getBoundingClientRect();
+            if (rect.width * rect.height >= stageRect.width * stageRect.height * 0.8) {
+                next = null;
+            }
+        }
+        if (next === selected) return;
+        selected = next;
+        if (onSelect) onSelect(selected);
     };
 
     const onDown = (event) => {
@@ -136,11 +139,64 @@ export function mountInstruments(stage, resolve) {
         }
     };
 
+    const hideBrackets = () => brackets.forEach((b) => b.setAttribute('d', ''));
+
+    /** The selected object's four corners, bracketed in stage coordinates. */
+    const drawBrackets = (rect) => {
+        const t = selected;
+        const element = t && t.element;
+        if (!element || !element.isConnected) { hideBrackets(); return; }
+
+        let w; let h; let ox = 0; let oy = 0;
+        if (element instanceof HTMLElement) {
+            w = element.offsetWidth;
+            h = element.offsetHeight;
+        } else if (typeof element.getBBox === 'function') {
+            const box = element.getBBox();
+            ox = box.x; oy = box.y; w = box.width; h = box.height;
+        } else {
+            hideBrackets();
+            return;
+        }
+        if (!w || !h) { hideBrackets(); return; }
+
+        try {
+            const local = [[ox, oy], [ox + w, oy], [ox + w, oy + h], [ox, oy + h]];
+            const pts = local.map(([x, y]) => {
+                const p = t.fromLocalToGlobal(new DOMPoint(x, y));
+                return { x: p.x - rect.left, y: p.y - rect.top };
+            });
+            // Brackets sit slightly OUTSIDE the corner, pushed along both edges.
+            const pad = 4;
+            for (let i = 0; i < 4; i++) {
+                const c = pts[i];
+                const prev = pts[(i + 3) % 4];
+                const next = pts[(i + 1) % 4];
+                const leg = (from, to, length) => {
+                    const dx = to.x - from.x;
+                    const dy = to.y - from.y;
+                    const d = Math.hypot(dx, dy) || 1;
+                    return { x: (dx / d) * length, y: (dy / d) * length };
+                };
+                const a = leg(c, prev, Math.min(13, Math.hypot(prev.x - c.x, prev.y - c.y) * 0.3));
+                const b = leg(c, next, Math.min(13, Math.hypot(next.x - c.x, next.y - c.y) * 0.3));
+                const off = { x: -(a.x + b.x), y: -(a.y + b.y) };
+                const norm = Math.hypot(off.x, off.y) || 1;
+                const cx = c.x + (off.x / norm) * pad;
+                const cy = c.y + (off.y / norm) * pad;
+                brackets[i].setAttribute('d',
+                    `M ${cx + a.x} ${cy + a.y} L ${cx} ${cy} L ${cx + b.x} ${cy + b.y}`);
+            }
+        } catch {
+            hideBrackets();
+        }
+    };
+
     const tick = () => {
         raf = requestAnimationFrame(tick);
 
         const dragging = !!state.target;
-        if (!dirty && !dragging) return;
+        if (!dirty && !dragging && !selected) return;
 
         // One geometry read per frame, before any write this layer makes.
         const rect = stage.getBoundingClientRect();
@@ -174,14 +230,15 @@ export function mountInstruments(stage, resolve) {
         }
 
         if (dragging) drawAxes(rect);
+        drawBrackets(rect);
     };
     raf = requestAnimationFrame(tick);
 
     return {
         read: () => state,
+        select,
         destroy() {
             cancelAnimationFrame(raf);
-            if (selectedElement) delete selectedElement.dataset.cmSelected;
             stage.removeEventListener('pointermove', onMove);
             stage.removeEventListener('pointerdown', onDown, true);
             stage.removeEventListener('pointerleave', onLeave);

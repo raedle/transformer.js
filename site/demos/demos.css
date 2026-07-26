@@ -105,11 +105,14 @@
     color: var(--cm-coral);
 }
 
-/* Sticky selection: whatever was grabbed last keeps its outline, so the readouts
-   always have a visible referent. The outline transforms with the element. */
-[data-cm-selected='true'] {
-    outline: 2px solid var(--accent, var(--cm-coral));
-    outline-offset: 3px;
+/* Sticky selection: corner brackets on whatever was grabbed last, until another
+   object — or the empty stage — is clicked. Drawn by the instrument layer from
+   the object's own corners, so they track rotation and scale exactly. */
+.cm-instr-bracket {
+    fill: none;
+    stroke: var(--accent, var(--cm-coral));
+    stroke-width: 2;
+    stroke-linecap: square;
 }
 
 /* ---- instrument layer (shared) ------------------------------------------ */

@@ -1,144 +1,181 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-    RotateTransform, ScaleTransform, TransformGroup, bind, interact,
+    RotateTransform, ScaleTransform, TransformGroup, TransformScene, bind, interact,
     matrix as matrixUtils
 } from '../src/index.js';
 import Transformer from '../src/transformer.js';
-import { Footer, MatrixPlate, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
+import { Footer, MatrixPlate, ifChanged, useTicker } from './chrome.jsx';
 import { CodeBox } from './code.jsx';
+import { Logo } from './logo.jsx';
 import { GROUPS, byGroup } from './registry.js';
 import { boot, el } from './demos/scene.js';
 import { node } from './demos/art.js';
+import { mountInstruments } from './demos/instruments.js';
 
 /* ================================================================== hero == */
 
-/** The crosshair target the innermost frame carries — a small shooting target. */
-function targetArt() {
-    const art = node('svg', { viewBox: '-50 -50 100 100', class: 'hero-target-art' });
-    [38, 26, 14].forEach((r) => {
-        art.appendChild(node('circle', { class: 'ring', cx: 0, cy: 0, r }));
-    });
-    art.appendChild(node('line', { class: 'hair', x1: -46, y1: 0, x2: 46, y2: 0 }));
-    art.appendChild(node('line', { class: 'hair', x1: 0, y1: -46, x2: 0, y2: 46 }));
-    // Tick marks make the target's own rotation readable.
+/** The reticle's face: ring, crosshairs, and the centre pivot marker. */
+function reticleArt() {
+    const art = node('svg', { viewBox: '-50 -50 100 100', class: 'hero-reticle-art' });
+    art.appendChild(node('circle', { class: 'ring', cx: 0, cy: 0, r: 32 }));
+    art.appendChild(node('circle', { class: 'ring faint', cx: 0, cy: 0, r: 18 }));
+    art.appendChild(node('line', { class: 'hair', x1: -44, y1: 0, x2: 44, y2: 0 }));
+    art.appendChild(node('line', { class: 'hair', x1: 0, y1: -44, x2: 0, y2: 44 }));
     [0, 90, 180, 270].forEach((deg) => {
         const a = (deg * Math.PI) / 180;
         art.appendChild(node('line', {
             class: 'tick',
-            x1: Math.cos(a) * 30, y1: Math.sin(a) * 30,
+            x1: Math.cos(a) * 28, y1: Math.sin(a) * 28,
             x2: Math.cos(a) * 34, y2: Math.sin(a) * 34
         }));
     });
-    art.appendChild(node('circle', { class: 'pip', cx: 0, cy: 0, r: 2.4 }));
+    art.appendChild(node('circle', { class: 'pip', cx: 0, cy: 0, r: 2.6 }));
     return art;
 }
 
+const HERO_LABELS = new Map();
+
+const PM_COMMANDS = {
+    npm: 'npm install transformer.js',
+    pnpm: 'pnpm add transformer.js',
+    yarn: 'yarn add transformer.js',
+    bun: 'bun add transformer.js'
+};
+
+function InstallSwitcher() {
+    const [pm, setPm] = useState('npm');
+    const [copied, setCopied] = useState(false);
+
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(PM_COMMANDS[pm]);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1400);
+        } catch { /* clipboard blocked; the command is on screen */ }
+    };
+
+    return (
+        <div className="cm-install">
+            <div className="cm-install-tabs">
+                {Object.keys(PM_COMMANDS).map((name) => (
+                    <button key={name} className="mono" data-active={pm === name}
+                        onClick={() => setPm(name)}>{name}</button>
+                ))}
+            </div>
+            <div className="cm-install-cmd mono">
+                <span>{PM_COMMANDS[pm]}</span>
+                <button onClick={copy}>{copied ? 'copied' : 'copy'}</button>
+            </div>
+        </div>
+    );
+}
+
 /**
- * The hero: three nested transformers, live. Two frames tilted against each other,
- * and a crosshair target inside both — drag any level, wheel-zoom, alt+wheel rotate.
- * The status bar below reads the target's composed state and the pointer's position
- * in the target's own coordinate space, straight from the library.
+ * The calibration surface: three nested transformables in one MANAGED
+ * TransformScene — parent, panel, reticle — each independently pannable,
+ * zoomable and rotatable. Clicking one selects it (corner brackets, from the
+ * instrument layer) and the telemetry strip below reads its live affine matrix.
  */
-function HeroTarget() {
+function CalibrationHero() {
     const stageRef = useRef(null);
-    const targetRef = useRef(null);
-    const pointerRef = useRef(null);
-    const cost = useGestureCost();
+    const selectedRef = useRef(null);
+    const [selected, setSelected] = useState(null);
     const [live, setLive] = useState({});
 
     useEffect(() => {
         const stage = stageRef.current;
 
-        const outer = el('div', 'hero-frame outer');
-        outer.innerHTML = '<b class="mono">FRAME A</b>';
-        const mid = el('div', 'hero-frame mid');
-        mid.innerHTML = '<b class="mono">FRAME B</b>';
-        const target = el('div', 'hero-target');
-        target.appendChild(targetArt());
+        const parent = el('div', 'hero-obj hero-parent');
+        parent.innerHTML = '<b class="mono">01 / PARENT</b>';
+        const panel = el('div', 'hero-obj hero-panel');
+        panel.innerHTML = '<b class="mono">02 / PANEL</b>';
+        const reticle = el('div', 'hero-obj hero-reticle');
+        reticle.innerHTML = '<b class="mono">03 / RETICLE</b>';
+        reticle.appendChild(reticleArt());
 
-        mid.appendChild(target);
-        outer.appendChild(mid);
-        stage.appendChild(outer);
+        panel.appendChild(reticle);
+        parent.appendChild(panel);
+        stage.appendChild(parent);
 
-        const onMove = (event) => {
-            pointerRef.current = { x: event.clientX, y: event.clientY };
-        };
-        const onLeave = () => { pointerRef.current = null; };
-        stage.addEventListener('pointermove', onMove);
-        stage.addEventListener('pointerleave', onLeave);
+        HERO_LABELS.set(parent, '01 / parent');
+        HERO_LABELS.set(panel, '02 / panel');
+        HERO_LABELS.set(reticle, '03 / reticle');
 
+        const instruments = mountInstruments(stage, (event) => {
+            const obj = event.target.closest && event.target.closest('.hero-obj');
+            return (obj && obj.transformer) || null;
+        }, {
+            onSelect: (t) => {
+                selectedRef.current = t;
+                setSelected(t ? HERO_LABELS.get(t.element) : null);
+            }
+        });
+
+        // One managed scene, parents declared — every drag is real hierarchical
+        // coordinate composition, not three independent transforms.
+        const scene = new TransformScene();
+        let observer = null;
         let disposed = false;
-        const made = [];
         boot(async () => {
-            // Rotate about the element's centre: the committed stack pivots at the
-            // local origin by default, which would swing a wide frame's far corner
-            // out of the stage.
             const pose = (t, deg) => {
                 t._rotateTransform.centerPoint.x = t.element.offsetWidth / 2;
                 t._rotateTransform.centerPoint.y = t.element.offsetHeight / 2;
                 t._rotateTransform.set(deg);
                 t.reapplyTransforms();
             };
-            // Parents before children, so each child measures a settled ancestor.
-            const tOuter = await interact(outer);
-            if (disposed) { tOuter.destroy(); return; }
-            made.push(tOuter);
-            pose(tOuter, -6);
+            const tParent = await scene.interact(parent);
+            if (disposed) return;
+            pose(tParent, -5);
+            const tPanel = await scene.interact(panel, { parent });
+            if (disposed) return;
+            pose(tPanel, 9);
+            const tReticle = await scene.interact(reticle, { parent: panel });
+            if (disposed) return;
+            pose(tReticle, -17);
 
-            const tMid = await interact(mid);
-            if (disposed) { tMid.destroy(); return; }
-            made.push(tMid);
-            pose(tMid, 11);
+            // Managed mode's one obligation: the scene is told when outside
+            // layout changes, and the stage resizing is exactly that.
+            observer = new ResizeObserver(() => scene.refreshLayout());
+            observer.observe(stage);
 
-            const tTarget = await interact(target);
-            if (disposed) { tTarget.destroy(); return; }
-            made.push(tTarget);
-            pose(tTarget, -21);
-            targetRef.current = tTarget;
+            instruments.select(tReticle);
         }, () => disposed);
 
         return () => {
             disposed = true;
-            stage.removeEventListener('pointermove', onMove);
-            stage.removeEventListener('pointerleave', onLeave);
-            made.reverse().forEach((t) => t.destroy());
-            outer.remove();
+            if (observer) observer.disconnect();
+            instruments.destroy();
+            scene.destroy();
+            HERO_LABELS.clear();
+            parent.remove();
         };
     }, []);
 
     useTicker(() => {
-        const t = targetRef.current;
-        if (!t || !t.element) return;
-
-        let local = '—';
-        const pointer = pointerRef.current;
-        if (pointer) {
-            try {
-                const p = t.fromGlobalToLocal(new DOMPoint(pointer.x, pointer.y));
-                local = `${p.x.toFixed(0)}, ${p.y.toFixed(0)}`;
-            } catch { /* singular mid-gesture; skip a frame */ }
+        const t = selectedRef.current;
+        if (!t || !t.element || !t.elementAffine) {
+            setLive(ifChanged({ matrix: null }));
+            return;
         }
-
+        const m = t.elementAffine;
         setLive(ifChanged({
-            rotation: `${t.globalRotation.toFixed(1)}°`,
-            zoom: `${t.globalScale.x.toFixed(2)}×`,
-            local,
-            cost: cost.read()
+            matrix: `a ${m[0].toFixed(3)}  b ${m[1].toFixed(3)}  c ${m[2].toFixed(3)}` +
+                `  d ${m[3].toFixed(3)}  e ${m[4].toFixed(1)}  f ${m[5].toFixed(1)}`
         }));
     });
 
     return (
         <div className="cm-hero-live">
             <div className="cm-hero-stage" ref={stageRef}>
+                <span className="cm-axis-x" aria-hidden />
+                <span className="cm-axis-y" aria-hidden />
                 <div className="cm-hero-hint mono">
-                    drag any frame · wheel zooms · alt+wheel rotates
+                    drag · wheel · alt+wheel — each level moves in its parent&rsquo;s space
                 </div>
             </div>
             <div className="cm-hero-status mono">
-                <span><i>target θ</i><b>{live.rotation ?? '—'}</b></span>
-                <span><i>zoom</i><b>{live.zoom ?? '—'}</b></span>
-                <span><i>pointer → target</i><b>{live.local ?? '—'}</b></span>
-                <span><i>gesture</i><b className="sig">{live.cost ?? '—'}</b></span>
+                <span className="sel">{selected ?? 'click an object'}</span>
+                <span className="mx">{live.matrix ?? '—'}</span>
             </div>
         </div>
     );
@@ -625,25 +662,33 @@ export function Overview() {
                 <div className="cm-page">
                     <div className="cm-masthead-grid">
                         <div className="cm-masthead-copy">
-                            <h1>
-                                Pan, pinch and rotate <em>anything</em> —
-                                even inside anything else.
+                            <div className="cm-eyebrow label">Dependency-free 2D geometry</div>
+                            <h1 className="cm-product">
+                                <Logo size={54} />
+                                <span>transformer<em>.js</em></span>
                             </h1>
                             <p className="cm-lede">
-                                transformer.js turns HTML and SVG elements into
-                                direct-manipulation objects, and keeps the arithmetic honest
-                                when they nest. A <b>Transformer</b> is transform state,{' '}
-                                <b>interact</b> is that state plus input handling, and{' '}
-                                <b>Transformable</b> is the React component over both.
+                                Pan, rotate and scale HTML or SVG objects — nested to any
+                                depth, with gesture pivots and coordinate conversions that
+                                stay exact through every parent transform.
                             </p>
+                            <div className="cm-cta">
+                                <a className="cm-btn-primary" href="#/examples/gestures">
+                                    Open the demos
+                                </a>
+                                <button className="cm-btn-ghost" onClick={() => {
+                                    const api = document.getElementById('api');
+                                    if (api) api.scrollIntoView({ behavior: 'smooth' });
+                                }}>
+                                    API reference
+                                </button>
+                            </div>
+                            <InstallSwitcher />
                             <div className="cm-meta mono">
                                 v{Transformer.version} · MIT · Pointer Events · DOMMatrix
                             </div>
-                            <div className="cm-hero-install mono">
-                                <span>npm install transformer.js</span>
-                            </div>
                         </div>
-                        <HeroTarget />
+                        <CalibrationHero />
                     </div>
                 </div>
             </section>
@@ -683,10 +728,12 @@ export function Board() {
                     </div>
                 </Section>
 
-                <Section kicker="§4" title="API reference"
-                    lede="Five clusters cover the whole surface. The examples beside them are live — the readouts come from the library, not from copy.">
-                    <ApiReference />
-                </Section>
+                <div id="api">
+                    <Section kicker="§4" title="API reference"
+                        lede="Five clusters cover the whole surface. The examples beside them are live — the readouts come from the library, not from copy.">
+                        <ApiReference />
+                    </Section>
+                </div>
             </div>
             <Footer />
         </>

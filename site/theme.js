@@ -96,8 +96,10 @@ export const calibrationTheme = defineTheme({
         '--cm-green': ['#2b7a4b', '#4fc785'],
         '--cm-violet': ['#6547c7', '#a98cff'],
 
-        '--cm-mono': [MONO, MONO],
-        '--cm-sans': [SANS, SANS]
+        // Font stacks live in styles.css, NOT here: the builder compiles every
+        // [light, dark] tuple to light-dark(), which is a colour function —
+        // invalid inside font-family, so the var silently fell back to Avenir
+        // and every "mono" element rendered proportional.
     },
 
     // No component overrides. An earlier version set `button: { root: {...} }`, which
