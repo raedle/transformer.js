@@ -188,4 +188,33 @@ describe('rendering to the DOM', () => {
 
         expect(new DOMMatrix(node.style.transform).e).toBeCloseTo(25, 3);
     });
+
+    // refreshTransforms writes an origin-pivot decomposition, so it must also clear
+    // any committed centerPoint: recomposing the same values about a leftover pivot
+    // is a different matrix, off by (I - M)·c — the element jumped ~26px at the
+    // first gesture start after a pose set a committed rotation about its centre.
+    it('complete() clears stale committed pivots, so the element does not move', async () => {
+        const node = el(null);
+        const transformer = await bind(node);
+
+        const { TransformGroup } = await import('../src/index');
+        node.renderTransform = new TransformGroup();
+
+        transformer._rotateTransform.centerPoint.x = 52;
+        transformer._rotateTransform.centerPoint.y = 52;
+        transformer._rotateTransform.set(-21);
+        await transformer.reapplyTransforms();
+        await nextFrame();
+
+        const before = Array.from(transformer.elementAffine);
+
+        transformer.complete();
+        await transformer.reapplyTransforms();
+        await nextFrame();
+
+        const after = transformer.elementAffine;
+        for (let i = 0; i < 6; i++) {
+            expect(after[i]).toBeCloseTo(before[i], 6);
+        }
+    });
 });

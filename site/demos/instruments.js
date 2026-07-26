@@ -48,6 +48,7 @@ export function mountInstruments(stage, resolve) {
     stage.append(layer, cross);
 
     const state = { local: null, global: null, target: null };
+    let selectedElement = null;
     let lastEvent = null;
     let dirty = false;
     let lastLabel = '';
@@ -65,8 +66,30 @@ export function mountInstruments(stage, resolve) {
         dirty = true;
     };
 
+    /**
+     * Sticky selection: the last object grabbed keeps an outline, so it is always
+     * clear which thing the readouts describe. Elements that fill the stage (a
+     * camera plane, a world container) are exempt — outlining the whole stage
+     * reads as a broken border, not a selection.
+     */
+    const select = (transformer) => {
+        const element = transformer && transformer.element;
+        if (selectedElement === element) return;
+        if (selectedElement) delete selectedElement.dataset.cmSelected;
+        selectedElement = null;
+        if (!element || !(element instanceof HTMLElement)) return;
+
+        const stageRect = stage.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        if (rect.width * rect.height >= stageRect.width * stageRect.height * 0.8) return;
+
+        element.dataset.cmSelected = 'true';
+        selectedElement = element;
+    };
+
     const onDown = (event) => {
         state.target = resolve(event);
+        select(state.target);
         lastEvent = event;
         dirty = true;
     };
@@ -158,6 +181,7 @@ export function mountInstruments(stage, resolve) {
         read: () => state,
         destroy() {
             cancelAnimationFrame(raf);
+            if (selectedElement) delete selectedElement.dataset.cmSelected;
             stage.removeEventListener('pointermove', onMove);
             stage.removeEventListener('pointerdown', onDown, true);
             stage.removeEventListener('pointerleave', onLeave);

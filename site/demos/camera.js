@@ -115,20 +115,34 @@ export function frameTarget(camera, target, options) {
     };
     const spin = shortestAngle(from.rotation, goal.rotation);
 
+    // The target's centre must travel a STRAIGHT line on screen. Interpolating the
+    // camera translation directly curves it: scale moves geometrically while the
+    // translation moves linearly, and their product bows the apparent path. So each
+    // frame interpolates the centre's screen position and derives the translation
+    // from it: t = p − s·R(θ)·c.
+    const fromRad = from.rotation * Math.PI / 180;
+    const screenFrom = {
+        x: from.x + from.scale * (Math.cos(fromRad) * centreX - Math.sin(fromRad) * centreY),
+        y: from.y + from.scale * (Math.sin(fromRad) * centreX + Math.cos(fromRad) * centreY)
+    };
+    const screenGoal = { x: viewport.width / 2, y: viewport.height / 2 };
+
     // One animation per camera; a new call supersedes the old.
     if (camera._cameraFlight) cancelAnimationFrame(camera._cameraFlight);
 
     const apply = (t) => {
         const k = easeInOut(t);
-        camera._rotateTransform.set(from.rotation + spin * k);
+        const theta = (from.rotation + spin * k) * Math.PI / 180;
         // Scale interpolates geometrically: linear zoom looks like it stalls.
-        camera._scaleTransform.set(
-            from.scale * Math.pow(goal.scale / from.scale, k),
-            from.scale * Math.pow(goal.scale / from.scale, k)
-        );
+        const s = from.scale * Math.pow(goal.scale / from.scale, k);
+        const px = screenFrom.x + (screenGoal.x - screenFrom.x) * k;
+        const py = screenFrom.y + (screenGoal.y - screenFrom.y) * k;
+
+        camera._rotateTransform.set(from.rotation + spin * k);
+        camera._scaleTransform.set(s, s);
         camera._translateTransform.set(
-            from.x + (goal.x - from.x) * k,
-            from.y + (goal.y - from.y) * k
+            px - s * (Math.cos(theta) * centreX - Math.sin(theta) * centreY),
+            py - s * (Math.sin(theta) * centreX + Math.cos(theta) * centreY)
         );
         camera.reapplyTransforms();
     };

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { bind, interact } from '../../src/index.js';
+import { interact } from '../../src/index.js';
 import { Band, DemoShell, Readout, ifChanged, useTicker } from '../chrome.jsx';
 import { boot, el } from '../demos/scene.js';
 import { frameTarget } from '../demos/camera.js';
@@ -133,9 +133,15 @@ export function SemanticMediaFocus({ page }) {
         /* ---- semantic counter-scaling ----------------------------------------- */
 
         // The whole trick, in one place: wrapper scale 1/s, wrapper size base·s.
-        const apply = (s) => {
+        // s is the container's EFFECTIVE scale — camera × its own — so zooming a
+        // single container with the wheel reflows its content just like zooming
+        // the whole world does.
+        const apply = (worldScale) => {
             const on = modeRef.current.on;
             for (const c of containers) {
+                const affine = c.transformer && c.transformer.elementAffine;
+                const own = affine ? Math.hypot(affine[0], affine[1]) : 1;
+                const s = worldScale * own;
                 if (on === c.lastMode && Math.abs(s - c.lastS) < s * 0.002) continue;
                 if (on) {
                     c.inner.style.width = `${c.w * s}px`;
@@ -279,11 +285,17 @@ export function SemanticMediaFocus({ page }) {
             );
             camera.reapplyTransforms();
 
-            // Each container is bound (no input of its own) so a double-click can
-            // frame it: the camera counter-rotates and zooms until it fills the
-            // stage upright, exactly like the focus atlases.
+            // Each container is itself interactive — drag it aside, wheel-zoom it,
+            // alt+wheel rotate it, all independent of the world. Its callback
+            // re-runs the counter-scale so zooming ONE container reflows its
+            // content the same way zooming the world does.
             for (const c of containers) {
-                c.transformer = await bind(c.box);
+                c.transformer = await interact(c.box, {
+                    callback: () => {
+                        if (applyRef.current) applyRef.current(scaleRef.current);
+                        return true;
+                    }
+                });
                 if (disposed) return;
             }
         }, () => disposed);
@@ -346,10 +358,11 @@ export function SemanticMediaFocus({ page }) {
                     <section>
                         <h4>Camera</h4>
                         <p className="cm-note">
-                            Drag to pan, wheel zooms at the cursor, alt+wheel rotates.
-                            Double-click a container to frame it upright; double-click the
-                            background to frame back out. The containers zoom and rotate
-                            with the world — only their inner wrappers counter-scale.
+                            Drag to pan, wheel zooms at the cursor, alt+wheel rotates —
+                            and every container is independently draggable, zoomable and
+                            rotatable too. Double-click a container to frame it upright;
+                            double-click the background to frame back out. Zooming one
+                            container reflows just that container&apos;s content.
                         </p>
                         <Readout rows={[
                             ['world zoom', live.zoom ?? '—', true],

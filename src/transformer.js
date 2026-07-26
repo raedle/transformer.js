@@ -214,6 +214,21 @@ export default class Transformer {
      */
     refreshTransforms(matrix = this.getTransformMatrix()) {
         this._committedVersion++;
+
+        // The decomposition below is origin-pivot by construction, so any
+        // centerPoint still set on a committed transform (a caller posing about an
+        // element's centre, say) must be cleared with it — recomposing the same
+        // values about a leftover pivot yields a DIFFERENT matrix, off by
+        // (I − M)·c, which surfaced as elements jumping at gesture start.
+        this._translateTransform.centerPoint.x = 0;
+        this._translateTransform.centerPoint.y = 0;
+        this._rotateTransform.centerPoint.x = 0;
+        this._rotateTransform.centerPoint.y = 0;
+        this._scaleTransform.centerPoint.x = 0;
+        this._scaleTransform.centerPoint.y = 0;
+        this._skewTransform.centerPoint.x = 0;
+        this._skewTransform.centerPoint.y = 0;
+
         this._translateTransform.update(matrix);
         this._rotateTransform.update(matrix);
         this._scaleTransform.update(matrix);
