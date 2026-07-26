@@ -2,13 +2,12 @@
  * The instrument layer.
  *
  * A crosshair that follows the pointer and reads out its position in the local
- * coordinate space of whatever is under it; the local axes of the element being
- * dragged, drawn on the element itself; and a fading trace of the pointer path.
+ * coordinate space of whatever is under it, and the local axes of the element
+ * being dragged, drawn on the element itself.
  *
- * The point is not decoration. Every one of these is the library's own arithmetic
- * made visible: the crosshair coordinates come from fromGlobalToLocal, the axes are
- * the frame that fromGlobalToLocalDelta divides by, and the trace shows a path that
- * stays straight in local space even while the world beneath it rotates.
+ * The point is not decoration. Both are the library's own arithmetic made
+ * visible: the crosshair coordinates come from fromGlobalToLocal, and the axes
+ * are the frame that fromGlobalToLocalDelta divides by.
  *
  * PERFORMANCE CONTRACT. The pointer handlers do nothing but record the latest event;
  * every geometry read (getBoundingClientRect, the coordinate conversions) and every
@@ -36,11 +35,10 @@ function svg(tag, attrs) {
  */
 export function mountInstruments(stage, resolve) {
     const layer = svg('svg', { class: 'cm-instr' });
-    const trace = svg('polyline', { class: 'cm-instr-trace' });
     const axisX = svg('line', { class: 'cm-instr-axis x' });
     const axisY = svg('line', { class: 'cm-instr-axis y' });
     const originDot = svg('circle', { class: 'cm-instr-origin', r: '2.5' });
-    layer.append(trace, axisX, axisY, originDot);
+    layer.append(axisX, axisY, originDot);
 
     const cross = document.createElement('div');
     cross.className = 'cm-instr-cross';
@@ -50,7 +48,6 @@ export function mountInstruments(stage, resolve) {
     stage.append(layer, cross);
 
     const state = { local: null, global: null, target: null };
-    const points = [];
     let lastEvent = null;
     let dirty = false;
     let lastLabel = '';
@@ -70,9 +67,6 @@ export function mountInstruments(stage, resolve) {
 
     const onDown = (event) => {
         state.target = resolve(event);
-        points.length = 0;
-        trace.setAttribute('points', '');
-        trace.style.opacity = '1';
         lastEvent = event;
         dirty = true;
     };
@@ -80,7 +74,6 @@ export function mountInstruments(stage, resolve) {
     const onUp = () => {
         state.target = null;
         hideAxes();
-        trace.style.opacity = '0';
     };
 
     const onLeave = () => { cross.dataset.on = 'false'; };
@@ -154,13 +147,6 @@ export function mountInstruments(stage, resolve) {
                 } catch {
                     state.local = null;
                 }
-            }
-
-            if (dragging) {
-                points.push(sx, sy);
-                // A short tail: long enough to read the path, short enough not to smear.
-                if (points.length > 120) points.splice(0, points.length - 120);
-                trace.setAttribute('points', points.join(' '));
             }
         }
 

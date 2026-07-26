@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Transformer from '../src/transformer.js';
 import { GROUPS, PAGES, byGroup, byRoute, neighbours } from './registry.js';
 import { mountInstruments } from './demos/instruments.js';
+import { highlight, langFor } from './code.jsx';
 
 /**
  * Shared chrome. Every page is assembled from these pieces, which is what makes
@@ -151,7 +152,7 @@ export function Footer() {
             <span className="sep">/</span>
             <a href="https://github.com/raedle/transformer.js">source</a>
             <span className="sep">/</span>
-            <span>Calibration Manual — set in Avenir Next and SF Mono</span>
+            <span>set in Avenir Next and SF Mono</span>
         </footer>
     );
 }
@@ -230,6 +231,8 @@ export function SourceDialog({ files, onClose }) {
         }
     }, [files, active]);
 
+    const html = useMemo(() => highlight(files[active], langFor(active)), [files, active]);
+
     return (
         <div className="cm-src-backdrop" onClick={onClose}>
             <div className="cm-src registration" onClick={(e) => e.stopPropagation()}
@@ -248,7 +251,7 @@ export function SourceDialog({ files, onClose }) {
                         <button className="cm-btn" onClick={onClose}>close</button>
                     </div>
                 </div>
-                <pre>{files[active]}</pre>
+                <pre><code dangerouslySetInnerHTML={{ __html: html }} /></pre>
             </div>
         </div>
     );

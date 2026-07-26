@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { interact, matrix as matrixUtils } from '../src/index.js';
+import { interact } from '../src/index.js';
 import Transformer from '../src/transformer.js';
-import { Band, Footer, Readout, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
+import { Band, Footer, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
+import { CodeBox } from './code.jsx';
 import { GROUPS, PAGES, byGroup } from './registry.js';
 import { boot, el } from './demos/scene.js';
-import { contourMap, node } from './demos/art.js';
-import { mountInstruments } from './demos/instruments.js';
+import { node } from './demos/art.js';
 
 const API = [
     ['interact(element, options)', 'Promise<Transformer>',
@@ -42,112 +42,128 @@ const REACT_API = [
         'Owns a managed TransformScene and shares it through context.']
 ];
 
-/** Fig. 0 — the thesis as a drawing: frames nested in frames, each with its own axes. */
-function MastheadFigure() {
-    return (
-        <svg className="cm-fig0" viewBox="0 0 220 170" aria-hidden>
-            <g className="f outer" transform="translate(96 84) rotate(-8)">
-                <rect x="-86" y="-62" width="172" height="124" rx="3" />
-                <g className="axes"><line x1="-86" y1="-62" x2="-56" y2="-62" /><line x1="-86" y1="-62" x2="-86" y2="-32" /></g>
-                <g className="f mid" transform="translate(14 6) rotate(17) scale(0.82)">
-                    <rect x="-58" y="-40" width="116" height="80" rx="3" />
-                    <g className="axes"><line x1="-58" y1="-40" x2="-32" y2="-40" /><line x1="-58" y1="-40" x2="-58" y2="-14" /></g>
-                    <g className="f inner" transform="translate(10 4) rotate(-26) scale(0.72)">
-                        <rect x="-34" y="-24" width="68" height="48" rx="2" />
-                        <g className="axes"><line x1="-34" y1="-24" x2="-14" y2="-24" /><line x1="-34" y1="-24" x2="-34" y2="-4" /></g>
-                        <circle className="dot" cx="0" cy="0" r="2.6" />
-                    </g>
-                </g>
-            </g>
-            <text className="cap" x="110" y="164" textAnchor="middle">FIG. 0 — NESTED FRAMES, ONE POINTER</text>
-        </svg>
-    );
+/** The crosshair target the innermost frame carries — a small shooting target. */
+function targetArt() {
+    const art = node('svg', { viewBox: '-50 -50 100 100', class: 'hero-target-art' });
+    [38, 26, 14].forEach((r) => {
+        art.appendChild(node('circle', { class: 'ring', cx: 0, cy: 0, r }));
+    });
+    art.appendChild(node('line', { class: 'hair', x1: -46, y1: 0, x2: 46, y2: 0 }));
+    art.appendChild(node('line', { class: 'hair', x1: 0, y1: -46, x2: 0, y2: 46 }));
+    // Tick marks make the target's own rotation readable.
+    [0, 90, 180, 270].forEach((deg) => {
+        const a = (deg * Math.PI) / 180;
+        art.appendChild(node('line', {
+            class: 'tick',
+            x1: Math.cos(a) * 30, y1: Math.sin(a) * 30,
+            x2: Math.cos(a) * 34, y2: Math.sin(a) * 34
+        }));
+    });
+    art.appendChild(node('circle', { class: 'pip', cx: 0, cy: 0, r: 2.4 }));
+    return art;
 }
 
-/** The hero: a live nested scene — the sheet is a Transformer, so is every note. */
-function Hero() {
+/**
+ * The hero: three nested transformers, live. Two frames tilted against each other,
+ * and a crosshair target inside both — drag any level, wheel-zoom, alt+wheel rotate.
+ * The status bar below reads the target's composed state and the pointer's position
+ * in the target's own coordinate space, straight from the library.
+ */
+function HeroTarget() {
     const stageRef = useRef(null);
-    const worldRef = useRef(null);
+    const targetRef = useRef(null);
+    const pointerRef = useRef(null);
     const cost = useGestureCost();
     const [live, setLive] = useState({});
 
     useEffect(() => {
         const stage = stageRef.current;
-        const world = el('div', 'atlas-world');
 
-        const sheet = node('svg', {
-            class: 'art-sheet', viewBox: '0 0 1000 620', width: '1000', height: '620'
-        }, [contourMap()]);
-        world.appendChild(sheet);
+        const outer = el('div', 'hero-frame outer');
+        outer.innerHTML = '<b class="mono">FRAME A</b>';
+        const mid = el('div', 'hero-frame mid');
+        mid.innerHTML = '<b class="mono">FRAME B</b>';
+        const target = el('div', 'hero-target');
+        target.appendChild(targetArt());
 
-        const notes = [
-            ['CAPE MERIDIAN', 'nested transformer', 232, 150],
-            ['THE NEEDLES', 'drag me on my own', 640, 470]
-        ].map(([label, note, x, y]) => {
-            const pin = el('div', 'field-note');
-            pin.style.transform = `translate(${x}px, ${y}px)`;
-            pin.innerHTML = `<span class="tick"></span><b>${label}</b><i>${note}</i>`;
-            world.appendChild(pin);
-            return pin;
-        });
+        mid.appendChild(target);
+        outer.appendChild(mid);
+        stage.appendChild(outer);
 
-        stage.appendChild(world);
+        const onMove = (event) => {
+            pointerRef.current = { x: event.clientX, y: event.clientY };
+        };
+        const onLeave = () => { pointerRef.current = null; };
+        stage.addEventListener('pointermove', onMove);
+        stage.addEventListener('pointerleave', onLeave);
 
         let disposed = false;
+        const made = [];
         boot(async () => {
-            const worldTransformer = await interact(world);
-            if (disposed) return;
-            worldRef.current = worldTransformer;
-            worldTransformer._translateTransform.set(
-                stage.clientWidth / 2 - 500, stage.clientHeight / 2 - 300
-            );
-            worldTransformer.reapplyTransforms();
-            await Promise.all(notes.map((n) => interact(n)));
-        }, () => disposed);
+            const pose = (t, deg) => {
+                t._rotateTransform.set(deg);
+                t.reapplyTransforms();
+            };
+            // Parents before children, so each child measures a settled ancestor.
+            const tOuter = await interact(outer);
+            if (disposed) { tOuter.destroy(); return; }
+            made.push(tOuter);
+            pose(tOuter, -7);
 
-        const instruments = mountInstruments(stage, (event) => {
-            const pin = event.target.closest && event.target.closest('.field-note');
-            if (pin && pin.transformer) return pin.transformer;
-            return worldRef.current;
-        });
+            const tMid = await interact(mid);
+            if (disposed) { tMid.destroy(); return; }
+            made.push(tMid);
+            pose(tMid, 14);
+
+            const tTarget = await interact(target);
+            if (disposed) { tTarget.destroy(); return; }
+            made.push(tTarget);
+            pose(tTarget, -22);
+            targetRef.current = tTarget;
+        }, () => disposed);
 
         return () => {
             disposed = true;
-            instruments.destroy();
-            notes.forEach((n) => n.transformer && n.transformer.destroy());
-            if (worldRef.current) worldRef.current.destroy();
-            world.remove();
+            stage.removeEventListener('pointermove', onMove);
+            stage.removeEventListener('pointerleave', onLeave);
+            made.reverse().forEach((t) => t.destroy());
+            outer.remove();
         };
     }, []);
 
     useTicker(() => {
-        const w = worldRef.current;
-        if (!w || !w.elementMatrix) return;
-        const d = matrixUtils.decompose(w.elementMatrix);
+        const t = targetRef.current;
+        if (!t || !t.element) return;
+
+        let local = '—';
+        const pointer = pointerRef.current;
+        if (pointer) {
+            try {
+                const p = t.fromGlobalToLocal(new DOMPoint(pointer.x, pointer.y));
+                local = `${p.x.toFixed(0)}, ${p.y.toFixed(0)}`;
+            } catch { /* singular mid-gesture; skip a frame */ }
+        }
+
         setLive(ifChanged({
-            zoom: `${d.scaleX.toFixed(3)}×`,
-            rotation: `${d.rotation.toFixed(1)}°`,
+            rotation: `${t.globalRotation.toFixed(1)}°`,
+            zoom: `${t.globalScale.x.toFixed(2)}×`,
+            local,
             cost: cost.read()
         }));
     });
 
     return (
-        <div className="cm-hero">
-            <div className="cm-stage" ref={stageRef} style={{ '--accent': 'var(--cm-coral)' }}>
-                <div className="cm-stage-tag">
-                    <span className="cm-swatch" />
-                    live · drag the sheet · drag a note · wheel zooms · alt+wheel rotates
+        <div className="cm-hero-live">
+            <div className="cm-hero-stage" ref={stageRef}>
+                <div className="cm-hero-hint mono">
+                    drag any frame · wheel zooms · alt+wheel rotates
                 </div>
-                <div className="cm-hero-readout">
-                    <Readout rows={[
-                        ['zoom', live.zoom ?? '—'],
-                        ['rotation', live.rotation ?? '—'],
-                        ['gesture', live.cost ?? '—', true]
-                    ]} />
-                </div>
-                <div className="cm-hero-install mono">
-                    <span>npm install transformer.js</span>
-                </div>
+            </div>
+            <div className="cm-hero-status mono">
+                <span><i>target θ</i><b>{live.rotation ?? '—'}</b></span>
+                <span><i>zoom</i><b>{live.zoom ?? '—'}</b></span>
+                <span><i>pointer → target</i><b>{live.local ?? '—'}</b></span>
+                <span><i>gesture</i><b className="sig">{live.cost ?? '—'}</b></span>
             </div>
         </div>
     );
@@ -178,11 +194,9 @@ export function Overview() {
     return (
         <>
             <div className="cm-page">
-                <section className="cm-band cm-masthead">
-                    <div className="cm-band-head">
-                        <div className="label">Calibration Manual</div>
-                        <div className="cm-masthead-grid">
-                            <div>
+                <section className="cm-masthead">
+                    <div className="cm-masthead-grid">
+                        <div className="cm-masthead-copy">
                             <h1>
                                 Pan, pinch and rotate <em>anything</em> —
                                 even inside anything else.
@@ -197,19 +211,19 @@ export function Overview() {
                                 v{Transformer.version} · MIT · ~8 kB gzipped ·
                                 ESM + UMD + React bindings · Pointer Events · DOMMatrix
                             </div>
+                            <div className="cm-hero-install mono">
+                                <span>npm install transformer.js</span>
                             </div>
-                            <MastheadFigure />
                         </div>
+                        <HeroTarget />
                     </div>
                 </section>
             </div>
 
-            <Hero />
-
             <div className="cm-page">
                 <Band label="§1" title="Install and hold something">
-                    <pre className="matrix cm-code">{`npm install transformer.js`}</pre>
-                    <pre className="matrix cm-code">{`import { interact } from 'transformer.js';
+                    <CodeBox lang="bash" label="shell" code={'npm install transformer.js'} />
+                    <CodeBox lang="javascript" label="app.js" code={`import { interact } from 'transformer.js';
 
 const transformer = await interact(document.querySelector('.card'), {
     pan: true, pinch: true, rotate: true,
@@ -217,7 +231,7 @@ const transformer = await interact(document.querySelector('.card'), {
     callback: (matrix) => Math.hypot(matrix.a, matrix.b) < 8
 });
 
-transformer.destroy();   // fully reversible`}</pre>
+transformer.destroy();   // fully reversible`} />
                     <p>
                         The naming rule, everywhere: a <b>Transformer</b> is transform state,{' '}
                         <b>interact</b> is that state plus input handling, and{' '}

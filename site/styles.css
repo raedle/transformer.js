@@ -121,12 +121,12 @@ body {
     gap: 2px;
     margin-left: 6px;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
+    /* No overflow clipping here: the group dropdowns are absolutely positioned
+       inside this element, and a scroll container swallowed them entirely. */
 }
-.cm-nav::-webkit-scrollbar { display: none; }
 
 .cm-nav a {
+    position: relative;
     font-family: var(--cm-mono);
     font-size: 11px;
     letter-spacing: 0.02em;
@@ -137,9 +137,13 @@ body {
     white-space: nowrap;
 }
 .cm-nav a:hover { color: var(--cm-header-text); background: rgba(255,255,255,0.06); }
-.cm-nav a[data-active='true'] {
-    color: var(--cm-header-text);
-    box-shadow: inset 0 -2px 0 var(--cm-coral);
+/* The active underline is its own square-edged bar: an inset box-shadow follows
+   the border radius and reads as bent. */
+.cm-nav a[data-active='true'] { color: var(--cm-header-text); }
+.cm-nav a[data-active='true']::after {
+    content: '';
+    position: absolute; left: 9px; right: 9px; bottom: 0; height: 2px;
+    background: var(--cm-coral);
 }
 
 .cm-header-end { margin-left: auto; display: flex; align-items: center; gap: 10px; }
@@ -435,8 +439,8 @@ body {
 
 /* ---- overview ----------------------------------------------------------- */
 
-/* Tight, so the live scene is on screen without scrolling. */
-.cm-masthead { padding: 26px 0 24px; }
+/* Tight, so the live hero is on screen without scrolling. */
+.cm-masthead { padding: 34px 0 30px; }
 .cm-masthead h1 {
     margin: 0 0 10px;
     font-size: 26px;
@@ -445,30 +449,12 @@ body {
     letter-spacing: -0.025em;
     max-width: 21ch;
 }
-.cm-lede { font-size: 14px; max-width: 66ch; }
+.cm-lede { font-size: 14px; max-width: 60ch; }
 .cm-meta { color: var(--color-text-tertiary); margin-top: 11px; }
 
- /* Full-bleed: the scene is the argument, so it gets the width. */
-.cm-hero {
-    height: min(58vh, 520px);
-    min-height: 360px;
-    border-top: 1px solid var(--cm-rule);
-    border-bottom: 1px solid var(--cm-rule);
-    overflow: hidden;
-}
-.cm-hero .cm-stage { width: 100%; height: 100%; }
-
-.cm-hero-readout {
-    position: absolute; right: 14px; top: 14px; z-index: 5;
-    padding: 10px 12px;
-    min-width: 168px;
-    background: color-mix(in srgb, var(--cm-panel) 90%, transparent);
-    border: 1px solid var(--cm-rule);
-    border-radius: 3px;
-}
 .cm-hero-install {
-    position: absolute; left: 14px; bottom: 14px; z-index: 5;
-    display: flex; align-items: center; gap: 8px;
+    display: inline-flex; align-items: center; gap: 8px;
+    margin-top: 16px;
     padding: 7px 11px;
     background: var(--cm-header);
     color: var(--cm-header-text);
@@ -477,7 +463,82 @@ body {
 }
 .cm-hero-install::before { content: '$'; color: var(--cm-coral); }
 
-.cm-code { white-space: pre; margin-bottom: 12px; color: var(--color-text); }
+/* The live hero: three nested transformers over graph paper, status bar below. */
+.cm-hero-live {
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--cm-panel);
+}
+.cm-hero-stage {
+    position: relative;
+    height: 380px;
+    overflow: hidden;
+    background-color: var(--cm-panel-sunken);
+    background-image:
+        linear-gradient(var(--cm-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--cm-grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    touch-action: none;
+}
+.cm-hero-hint {
+    position: absolute; left: 10px; top: 8px; z-index: 5;
+    font-size: 9.5px; letter-spacing: 0.07em; text-transform: uppercase;
+    color: var(--color-text-tertiary);
+    pointer-events: none;
+}
+
+.hero-frame {
+    position: absolute;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    cursor: grab;
+    touch-action: none;
+}
+.hero-frame:active { cursor: grabbing; }
+.hero-frame > b {
+    position: absolute; left: 8px; top: 6px;
+    font-size: 9px; font-weight: 500; letter-spacing: 0.09em;
+    color: var(--color-text-tertiary);
+    pointer-events: none;
+}
+.hero-frame.outer { left: 14%; top: 12%; width: 72%; height: 74%; }
+.hero-frame.mid { left: 18%; top: 17%; width: 64%; height: 64%; }
+
+.hero-target {
+    position: absolute;
+    left: 50%; top: 50%;
+    width: 128px; height: 128px;
+    margin: -64px 0 0 -64px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-coral);
+    border-radius: 4px;
+    cursor: grab;
+    touch-action: none;
+}
+.hero-target:active { cursor: grabbing; }
+.hero-target-art { display: block; width: 100%; height: 100%; pointer-events: none; }
+.hero-target-art .ring { fill: none; stroke: var(--cm-coral); stroke-width: 1.1; }
+.hero-target-art .ring:nth-child(2) { opacity: 0.6; }
+.hero-target-art .ring:nth-child(3) { opacity: 0.35; }
+.hero-target-art .hair { stroke: var(--cm-coral); stroke-width: 0.8; opacity: 0.7; }
+.hero-target-art .tick { stroke: var(--cm-cyan); stroke-width: 1.6; }
+.hero-target-art .pip { fill: var(--cm-coral); }
+
+.cm-hero-status {
+    display: flex; flex-wrap: wrap; gap: 4px 26px;
+    padding: 9px 12px;
+    border-top: 1px solid var(--cm-rule);
+    font-size: 10.5px;
+}
+.cm-hero-status span { display: inline-flex; align-items: baseline; gap: 7px; }
+.cm-hero-status i {
+    font-style: normal; letter-spacing: 0.07em; text-transform: uppercase;
+    font-size: 9px; color: var(--color-text-tertiary);
+}
+.cm-hero-status b { font-weight: 500; min-width: 52px; }
+.cm-hero-status b.sig { color: var(--cm-coral); }
 
 .cm-figure { padding: 14px 15px; }
 .cm-figure-v {
@@ -498,14 +559,14 @@ code {
 
 @media (max-width: 900px) {
     .cm-masthead h1 { font-size: 23px; }
-    .cm-hero { height: 54vh; min-height: 320px; }
-    .cm-hero-readout { display: none; }
+    .cm-hero-stage { height: 320px; }
 }
 
 /* ---- v3: grouped navigation --------------------------------------------- */
 
 .cm-navgroup { position: relative; }
 .cm-navgroup-btn {
+    position: relative;
     display: inline-flex; align-items: center; gap: 5px;
     font-family: var(--cm-mono); font-size: 11px; letter-spacing: 0.02em;
     color: var(--cm-header-dim);
@@ -514,9 +575,11 @@ code {
 }
 .cm-navgroup-btn .chev { font-size: 8px; opacity: 0.7; }
 .cm-navgroup-btn:hover { color: var(--cm-header-text); background: rgba(255,255,255,0.06); }
-.cm-navgroup-btn[data-active='true'] {
-    color: var(--cm-header-text);
-    box-shadow: inset 0 -2px 0 var(--group-accent, var(--cm-coral));
+.cm-navgroup-btn[data-active='true'] { color: var(--cm-header-text); }
+.cm-navgroup-btn[data-active='true']::after {
+    content: '';
+    position: absolute; left: 9px; right: 9px; bottom: 0; height: 2px;
+    background: var(--group-accent, var(--cm-coral));
 }
 
 .cm-navpanel {
@@ -538,6 +601,7 @@ code {
     border-radius: 4px;
     text-decoration: none;
     color: var(--color-text);
+    white-space: normal; /* .cm-nav's nowrap must not clip the blurbs */
 }
 .cm-navpanel a:hover { background: var(--cm-panel-sunken); }
 .cm-navpanel a[data-active='true'] { outline: 1px solid var(--accent); }
@@ -630,27 +694,75 @@ body { font-size: 14.5px; line-height: 1.6; }
 .cm-dir-head .rule { flex: 1; }
 .cm-band .cm-index { margin-top: 0; }
 
-/* ---- v3: masthead figure --------------------------------------------------- */
+/* ---- v4: masthead — copy left, live hero right ---------------------------- */
 
 .cm-masthead-grid {
     display: grid;
-    grid-template-columns: 1fr 232px;
-    gap: var(--cm-gutter);
+    grid-template-columns: minmax(320px, 5fr) minmax(0, 6fr);
+    gap: calc(var(--cm-gutter) * 1.8);
     align-items: center;
 }
 .cm-masthead h1 em { font-style: normal; color: var(--cm-coral); }
-.cm-fig0 { width: 100%; overflow: visible; }
-.cm-fig0 .f rect { fill: none; stroke: var(--cm-rule-strong); stroke-width: 1.2; }
-.cm-fig0 .f.inner rect { stroke: var(--cm-coral); }
-.cm-fig0 .axes line { stroke-width: 1.4; }
-.cm-fig0 .axes line:first-child { stroke: var(--cm-coral); }
-.cm-fig0 .axes line:last-child { stroke: var(--cm-cyan); }
-.cm-fig0 .dot { fill: var(--cm-coral); }
-.cm-fig0 .cap {
-    font-family: var(--cm-mono); font-size: 7.5px; letter-spacing: 0.1em;
-    fill: var(--color-text-tertiary);
-}
 @media (max-width: 900px) {
-    .cm-masthead-grid { grid-template-columns: 1fr; }
-    .cm-fig0 { display: none; }
+    .cm-masthead { padding-top: 22px; }
+    .cm-masthead-grid { grid-template-columns: 1fr; gap: 22px; }
 }
+
+/* ---- v4: code boxes -------------------------------------------------------- */
+
+.cm-codebox {
+    margin: 0 0 14px;
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--cm-panel);
+}
+.cm-codebox figcaption {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 5px 6px 5px 12px;
+    border-bottom: 1px solid var(--cm-rule);
+    background: var(--cm-panel-sunken);
+}
+.cm-codebox .lang {
+    font-family: var(--cm-mono); font-size: 9.5px;
+    letter-spacing: 0.09em; text-transform: uppercase;
+    color: var(--color-text-tertiary);
+}
+.cm-codebox figcaption button {
+    font-family: var(--cm-mono); font-size: 10px;
+    color: var(--color-text-secondary);
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule);
+    border-radius: 3px;
+    padding: 3px 9px;
+    cursor: pointer;
+}
+.cm-codebox figcaption button:hover { color: var(--cm-coral); border-color: var(--cm-coral); }
+.cm-codebox pre {
+    margin: 0;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-family: var(--cm-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--color-text);
+}
+/* Undo the inline-code chip styling (and .cm-band's nowrap) inside code plates. */
+.cm-codebox pre code, .cm-src pre code {
+    display: block;
+    padding: 0;
+    background: none;
+    border: 0;
+    font-size: inherit;
+    white-space: pre;
+}
+
+/* Highlight theme: restrained, from the same palette as everything else. */
+.hljs-comment, .hljs-quote { color: var(--color-text-tertiary); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-meta { color: var(--cm-coral); }
+.hljs-string, .hljs-regexp, .hljs-selector-attr { color: var(--cm-green); }
+.hljs-number, .hljs-literal, .hljs-symbol { color: var(--cm-violet); }
+.hljs-title, .hljs-name, .hljs-selector-class, .hljs-selector-id { color: var(--cm-cyan); }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-params { color: var(--color-text); }
+.hljs-built_in, .hljs-type { color: var(--cm-cyan); }
+.hljs-tag { color: var(--color-text-secondary); }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { interact } from '../../src/index.js';
 import { Band, DemoShell, Readout, ifChanged, useTicker } from '../chrome.jsx';
 import { boot, centreWorld, el, spiral } from '../demos/scene.js';
+import { frameTarget } from '../demos/camera.js';
 import './cluster-d.css';
 
 import ownSource from './SemanticSignalGarden.jsx?raw';
@@ -252,11 +253,11 @@ export function SemanticSignalGarden({ page }) {
 
         let disposed = false;
         boot(async () => {
-            const camera = await interact(world, { rotate: false });
-            // Rotation stays off for objects too: footprint is a pure scale question,
-            // and a rotated card reads badly at summary size.
+            const camera = await interact(world);
+            // Objects rotate too — footprint stays a pure scale question because it
+            // reads hypot(a, b), which rotation leaves untouched.
             const transformers = await Promise.all(
-                objects.map((o) => interact(o.node, { rotate: false }))
+                objects.map((o) => interact(o.node))
             );
             if (disposed) {
                 transformers.forEach((tr) => tr.destroy());
@@ -281,9 +282,43 @@ export function SemanticSignalGarden({ page }) {
             });
         }, () => disposed);
 
+        // Double-click a signal: the camera counter-rotates and zooms until it
+        // fills the stage upright — the promoted-instrument view without hunting.
+        // Double-click the garden floor to ease back out to everything.
+        const gardenBounds = () => {
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            for (const o of objects) {
+                const t = o.transformer;
+                if (!t || !t._translateTransform) continue;
+                const x = t._translateTransform.x;
+                const y = t._translateTransform.y;
+                minX = Math.min(minX, x); minY = Math.min(minY, y);
+                maxX = Math.max(maxX, x + o.w); maxY = Math.max(maxY, y + o.h);
+            }
+            const margin = 60;
+            return {
+                x: minX - margin, y: minY - margin,
+                width: maxX - minX + 2 * margin, height: maxY - minY + 2 * margin
+            };
+        };
+        const onDblClick = (event) => {
+            const camera = cameraRef.current;
+            if (!camera) return;
+            const viewport = { width: stage.clientWidth, height: stage.clientHeight };
+            const node = event.target.closest && event.target.closest('.ssg-obj');
+            const hit = node && objects.find((o) => o.node === node);
+            if (hit && hit.transformer) {
+                frameTarget(camera, hit.transformer, { viewport });
+            } else {
+                frameTarget(camera, camera, { viewport, bounds: gardenBounds() });
+            }
+        };
+        stage.addEventListener('dblclick', onDblClick);
+
         return () => {
             disposed = true;
             cancelAnimationFrame(raf);
+            stage.removeEventListener('dblclick', onDblClick);
             objects.forEach((o) => {
                 if (o.transformer && o.transformer.element) o.transformer.destroy();
             });
@@ -303,7 +338,10 @@ export function SemanticSignalGarden({ page }) {
         }));
     });
 
-    /** Zooms the camera about the stage centre — valid because rotation is locked. */
+    /**
+     * Zooms the camera about the stage centre. Valid with rotation too: for
+     * M = T·R·S, scaling about c is t' = c + k(t−c) with S' = kS, R untouched.
+     */
     const zoomBy = (k) => {
         const cam = cameraRef.current;
         const stage = stageRef.current;
@@ -323,6 +361,7 @@ export function SemanticSignalGarden({ page }) {
         const stage = stageRef.current;
         if (!cam || !stage) return;
         centreWorld(cam, stage);
+        cam._rotateTransform.set(0);
         cam._scaleTransform.set(0.55, 0.55);
         cam.reapplyTransforms();
     };
@@ -337,9 +376,11 @@ export function SemanticSignalGarden({ page }) {
                     <section>
                         <h4>Camera</h4>
                         <p className="cm-note">
-                            Drag the garden to pan, wheel to zoom. Every signal is also its
-                            own transformable: drag one aside, or wheel over it to grow just
-                            that one past its next tier.
+                            Drag the garden to pan, wheel to zoom, alt+wheel to rotate.
+                            Every signal is its own transformable too: drag one aside, wheel
+                            over it to grow just that one past its next tier — or
+                            double-click it and the camera frames it upright. Double-click
+                            the floor to frame back out.
                         </p>
                         <div className="cm-controls" style={{ marginTop: 8 }}>
                             <button className="cm-btn" onClick={() => zoomBy(2)}>zoom ×2</button>

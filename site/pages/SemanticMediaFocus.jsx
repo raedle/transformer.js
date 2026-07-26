@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { interact } from '../../src/index.js';
+import { bind, interact } from '../../src/index.js';
 import { Band, DemoShell, Readout, ifChanged, useTicker } from '../chrome.jsx';
 import { boot, el } from '../demos/scene.js';
+import { frameTarget } from '../demos/camera.js';
 import './cluster-d.css';
 
 import ownSource from './SemanticMediaFocus.jsx?raw';
@@ -258,11 +259,10 @@ export function SemanticMediaFocus({ page }) {
         let disposed = false;
         boot(async () => {
             const camera = await interact(world, {
-                rotate: false,
                 callback: (m) => {
-                    // hypot(a, b) is the world's global scale for a rotation-free
-                    // camera; the counter-scale is applied before the CSS write so
-                    // content and camera land in the same frame.
+                    // hypot(a, b) is the camera's global scale, rotation included;
+                    // the counter-scale is applied before the CSS write so content
+                    // and camera land in the same frame.
                     scaleRef.current = Math.hypot(m.a, m.b);
                     apply(scaleRef.current);
                     return true;
@@ -278,11 +278,38 @@ export function SemanticMediaFocus({ page }) {
                 stage.clientWidth / 2 - 336, stage.clientHeight / 2 - 245
             );
             camera.reapplyTransforms();
+
+            // Each container is bound (no input of its own) so a double-click can
+            // frame it: the camera counter-rotates and zooms until it fills the
+            // stage upright, exactly like the focus atlases.
+            for (const c of containers) {
+                c.transformer = await bind(c.box);
+                if (disposed) return;
+            }
         }, () => disposed);
+
+        const viewport = () => ({ width: stage.clientWidth, height: stage.clientHeight });
+        const WORLD_BOUNDS = { x: 10, y: 10, width: 650, height: 470 };
+
+        const onDblClick = (event) => {
+            const camera = worldRef.current;
+            if (!camera) return;
+            const box = event.target.closest && event.target.closest('.smf-box');
+            const hit = box && containers.find((c) => c.box === box);
+            if (hit && hit.transformer) {
+                frameTarget(camera, hit.transformer, { viewport: viewport() });
+            } else {
+                // Background: ease back out to the whole arrangement, upright.
+                frameTarget(camera, camera, { viewport: viewport(), bounds: WORLD_BOUNDS });
+            }
+        };
+        stage.addEventListener('dblclick', onDblClick);
 
         return () => {
             disposed = true;
             cancelAnimationFrame(raf);
+            stage.removeEventListener('dblclick', onDblClick);
+            containers.forEach((c) => c.transformer && c.transformer.destroy());
             if (worldRef.current) worldRef.current.destroy();
             worldRef.current = null;
             applyRef.current = null;
@@ -319,9 +346,10 @@ export function SemanticMediaFocus({ page }) {
                     <section>
                         <h4>Camera</h4>
                         <p className="cm-note">
-                            Drag anywhere to pan; wheel zooms about the cursor. The three
-                            containers are ordinary children of the world and zoom with it —
-                            only their inner wrappers counter-scale.
+                            Drag to pan, wheel zooms at the cursor, alt+wheel rotates.
+                            Double-click a container to frame it upright; double-click the
+                            background to frame back out. The containers zoom and rotate
+                            with the world — only their inner wrappers counter-scale.
                         </p>
                         <Readout rows={[
                             ['world zoom', live.zoom ?? '—', true],
