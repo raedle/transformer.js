@@ -501,3 +501,131 @@ code {
     .cm-hero { height: 54vh; min-height: 320px; }
     .cm-hero-readout { display: none; }
 }
+
+/* ---- v3: grouped navigation --------------------------------------------- */
+
+.cm-navgroup { position: relative; }
+.cm-navgroup-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: var(--cm-mono); font-size: 11px; letter-spacing: 0.02em;
+    color: var(--cm-header-dim);
+    background: transparent; border: 0; border-radius: 3px;
+    padding: 5px 9px; cursor: pointer;
+}
+.cm-navgroup-btn .chev { font-size: 8px; opacity: 0.7; }
+.cm-navgroup-btn:hover { color: var(--cm-header-text); background: rgba(255,255,255,0.06); }
+.cm-navgroup-btn[data-active='true'] {
+    color: var(--cm-header-text);
+    box-shadow: inset 0 -2px 0 var(--group-accent, var(--cm-coral));
+}
+
+.cm-navpanel {
+    position: absolute; left: 0; top: calc(100% + 9px);
+    width: 340px; max-height: min(66vh, 560px); overflow-y: auto;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 5px;
+    padding: 5px;
+    z-index: 60;
+    box-shadow: 0 12px 34px rgba(0,0,0,0.18);
+}
+.cm-navpanel a {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    grid-template-areas: 'n t' 'n d';
+    gap: 0 8px;
+    padding: 8px 9px;
+    border-radius: 4px;
+    text-decoration: none;
+    color: var(--color-text);
+}
+.cm-navpanel a:hover { background: var(--cm-panel-sunken); }
+.cm-navpanel a[data-active='true'] { outline: 1px solid var(--accent); }
+.cm-navpanel .n {
+    grid-area: n;
+    font-family: var(--cm-mono); font-size: 11px;
+    color: var(--accent);
+    padding-top: 1px;
+}
+.cm-navpanel .t { grid-area: t; font-weight: 600; font-size: 13px; }
+.cm-navpanel .d {
+    grid-area: d;
+    font-size: 11.5px; line-height: 1.45;
+    color: var(--color-text-tertiary);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.cm-gh {
+    font-family: var(--cm-mono); font-size: 10px; letter-spacing: 0.08em;
+    text-transform: uppercase; text-decoration: none;
+    color: var(--cm-header-dim);
+}
+.cm-gh:hover { color: var(--cm-header-text); }
+
+/* ---- v3: demo subnav ------------------------------------------------------ */
+
+.cm-subnav {
+    position: sticky; top: var(--cm-header-h); z-index: 30;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+    height: 34px;
+    padding: 0 var(--cm-gutter);
+    background: color-mix(in srgb, var(--cm-panel) 92%, transparent);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--cm-rule);
+}
+.cm-subnav-crumb {
+    display: inline-flex; align-items: center; gap: 9px;
+    font-size: 12.5px; white-space: nowrap; overflow: hidden;
+}
+.cm-subnav-crumb b { font-family: var(--cm-mono); font-size: 11px; color: var(--accent); }
+.cm-subnav-steps { display: inline-flex; gap: 3px; }
+.cm-subnav-steps a, .cm-subnav-steps .dim {
+    font-family: var(--cm-mono); font-size: 11px;
+    padding: 3px 8px; border-radius: 3px;
+    color: var(--color-text-secondary); text-decoration: none;
+}
+.cm-subnav-steps a:hover { background: var(--cm-panel-sunken); color: var(--color-text); }
+.cm-subnav-steps .dim { opacity: 0.3; }
+
+/* ---- v3: readability + rhythm --------------------------------------------- */
+
+body { font-size: 14.5px; line-height: 1.6; }
+
+.cm-band { padding: 40px 0; }
+.cm-band-label { color: var(--accent, var(--cm-coral)); }
+.cm-band h2 { font-size: 21px; }
+.cm-band p { max-width: 72ch; font-size: 14.5px; }
+.cm-band p b, .cm-band p strong { color: var(--color-text); }
+
+/* The left rule that ties a band's content to its number. */
+.cm-band-rule {
+    justify-self: end;
+    width: 1px;
+    background: linear-gradient(
+        var(--accent, var(--cm-coral)) 0 26px,
+        var(--cm-rule) 26px 100%
+    );
+    margin-right: -1px;
+}
+
+.cm-band li { color: var(--color-text-secondary); margin: 0 0 6px; max-width: 70ch; }
+.cm-band code { white-space: nowrap; }
+
+@media (max-width: 900px) {
+    .cm-band-rule { display: none; }
+    .cm-navpanel { position: fixed; left: 8px; right: 8px; width: auto; top: calc(var(--cm-header-h) + 4px); }
+}
+
+/* ---- v3: overview directory ------------------------------------------------ */
+
+.cm-dir-group { margin-bottom: 26px; }
+.cm-dir-group:last-child { margin-bottom: 0; }
+.cm-dir-head {
+    display: flex; align-items: center; gap: 9px;
+    margin-bottom: 10px;
+}
+.cm-dir-head h3 { margin: 0; font-size: 13px; }
+.cm-dir-head .rule { flex: 1; }
+.cm-band .cm-index { margin-top: 0; }

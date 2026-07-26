@@ -1,44 +1,48 @@
 import { useEffect, useRef, useState } from 'react';
 import { interact, matrix as matrixUtils } from '../src/index.js';
 import Transformer from '../src/transformer.js';
-import { Band, DEMOS, Footer, Readout, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
+import { Band, Footer, Readout, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
+import { GROUPS, PAGES, byGroup } from './registry.js';
 import { boot, el } from './demos/scene.js';
 import { contourMap, node } from './demos/art.js';
 import { mountInstruments } from './demos/instruments.js';
 
 const API = [
     ['interact(element, options)', 'Promise<Transformer>',
-        'Makes an element pan, pinch and rotate. Resolves once bound.'],
+        'A Transformer plus input handling: pan, pinch, rotate, wheel — mouse, touch and pen.'],
     ['bind(element, callback, debug)', 'Promise<Transformer>',
-        'Binds a transformer without any gesture handling.'],
-    ['transformer.destroy()', 'void',
-        'Fully reversible: removes listeners, expandos and imposed styles.'],
-    ['transformer.fromGlobalToLocal(point)', 'DOMPoint',
+        'Transform state only, no input handling.'],
+    ['new TransformScene()', 'TransformScene',
+        'A managed hierarchy: declared parents, no DOM walks, explicit layout refresh.'],
+    ['scene.interact / scene.add', 'Promise<Transformer>',
+        'The scene-managed equivalents; pass `parent` to nest.'],
+    ['transformer.fromGlobalToLocal(p)', 'DOMPoint',
         'Client coordinates into this element’s local space, through the whole chain.'],
-    ['transformer.fromLocalToGlobal(point)', 'DOMPoint',
+    ['transformer.fromLocalToGlobal(p)', 'DOMPoint',
         'The exact inverse.'],
-    ['transformer.fromGlobalToLocalDelta(point)', 'DOMPoint',
-        'A vector rather than a point: no translation is applied.'],
+    ['transformer.fromGlobalToLocalDelta(p)', 'DOMPoint',
+        'A vector rather than a point: translation cancels by construction.'],
     ['transformer.localScale / globalScale', 'DOMPoint',
         'Scale for this element alone, or accumulated down the hierarchy.'],
-    ['transformer.localRotation / globalRotation', 'number',
-        'The same, in degrees.'],
+    ['transformer.localRotation / globalRotation', 'number', 'The same, in degrees.'],
     ['transformer.complete()', 'void',
-        'Merges the volatile render layer into the committed transform.'],
+        'Folds the volatile render layer into the committed transform.'],
+    ['transformer.destroy()', 'void',
+        'Fully reversible: listeners, expandos and imposed styles all removed.'],
     ['matrix.decompose(m)', 'object',
-        'Splits a DOMMatrix into translate, rotate, scale and shear.']
+        'Splits any matrix into translate, rotate, scale and shear.']
 ];
 
-const OPTIONS = [
-    ['pan / pinch / rotate', 'boolean', 'Enable each gesture. All default to true.'],
-    ['callback', '(matrix) => boolean',
-        'Runs each frame with the composed matrix. Return falsy to veto the CSS write — this is how you constrain a transform.'],
-    ['enabled', 'boolean | () => boolean',
-        'A predicate is called with the transformer as `this`.'],
-    ['debug', 'boolean', 'Renders a visual transform origin.']
+const REACT_API = [
+    ['<Transformable as options onTransformer>', 'component',
+        'The declarative component. Nest them inside a scene provider and they nest in the scene.'],
+    ['useInteract(ref, options)', '{ transformer, ready }',
+        'Bind interaction to your own markup; StrictMode-safe lifecycle included.'],
+    ['<TransformSceneProvider onScene>', 'component',
+        'Owns a managed TransformScene and shares it through context.']
 ];
 
-/** The overview's own scene: small, self-explanatory, and real. */
+/** The hero: a live nested scene — the sheet is a Transformer, so is every note. */
 function Hero() {
     const stageRef = useRef(null);
     const worldRef = useRef(null);
@@ -55,8 +59,8 @@ function Hero() {
         world.appendChild(sheet);
 
         const notes = [
-            ['CAPE MERIDIAN', 'basalt sill, 689 m', 232, 150],
-            ['THE NEEDLES', 'stack, 412 m', 640, 470]
+            ['CAPE MERIDIAN', 'nested transformer', 232, 150],
+            ['THE NEEDLES', 'drag me on my own', 640, 470]
         ].map(([label, note, x, y]) => {
             const pin = el('div', 'field-note');
             pin.style.transform = `translate(${x}px, ${y}px)`;
@@ -110,7 +114,7 @@ function Hero() {
             <div className="cm-stage" ref={stageRef} style={{ '--accent': 'var(--cm-coral)' }}>
                 <div className="cm-stage-tag">
                     <span className="cm-swatch" />
-                    live · drag the sheet, or a note on it
+                    live · drag the sheet · drag a note · wheel zooms · alt+wheel rotates
                 </div>
                 <div className="cm-hero-readout">
                     <Readout rows={[
@@ -127,6 +131,27 @@ function Hero() {
     );
 }
 
+function Directory() {
+    return GROUPS.map((group) => (
+        <div key={group.id} className="cm-dir-group" style={{ '--accent': group.accent }}>
+            <div className="cm-dir-head">
+                <span className="cm-swatch" />
+                <h3>{group.label}</h3>
+                <span className="rule" />
+            </div>
+            <div className="cm-index">
+                {byGroup(group.id).map((d) => (
+                    <a key={d.route} href={`#/${d.route}`} style={{ '--accent': d.accent }}>
+                        <span className="n">{d.index}</span>
+                        <span className="t">{d.title}</span>
+                        <span className="d">{d.blurb}</span>
+                    </a>
+                ))}
+            </div>
+        </div>
+    ));
+}
+
 export function Overview() {
     return (
         <>
@@ -136,19 +161,18 @@ export function Overview() {
                         <div className="label">Calibration Manual</div>
                         <div>
                             <h1>
-                                Affine transformations of HTML and SVG,
-                                in arbitrary nested hierarchies.
+                                Pan, pinch and rotate anything —
+                                even inside anything else.
                             </h1>
                             <p className="cm-lede">
-                                transformer.js gives an element pan, pinch and rotate — and
-                                keeps the arithmetic honest when those elements are nested
-                                inside one another, scaled, rotated, sheared, or reflected.
-                                Zero runtime dependencies. Built on Pointer Events and
-                                DOMMatrix.
+                                transformer.js turns HTML and SVG elements into direct-manipulation
+                                objects, and keeps the arithmetic honest when they nest: rotate a
+                                container, zoom it, shear it — a child dragged inside it still
+                                tracks the pointer exactly. Zero runtime dependencies.
                             </p>
                             <div className="cm-meta mono">
-                                v{Transformer.version} · MIT · ~6 kB gzipped ·
-                                ESM and UMD · Chromium / Firefox / WebKit
+                                v{Transformer.version} · MIT · ~8 kB gzipped ·
+                                ESM + UMD + React bindings · Pointer Events · DOMMatrix
                             </div>
                         </div>
                     </div>
@@ -158,113 +182,110 @@ export function Overview() {
             <Hero />
 
             <div className="cm-page">
-                <Band label="Install" title="Getting started">
+                <Band label="§1" title="Install and hold something">
                     <pre className="matrix cm-code">{`npm install transformer.js`}</pre>
-                    <pre className="matrix cm-code">{`import { interactive } from 'transformer.js';
+                    <pre className="matrix cm-code">{`import { interact } from 'transformer.js';
 
 const transformer = await interact(document.querySelector('.card'), {
-    pan: true,
-    pinch: true,
-    rotate: true,
-    // Return falsy to veto the CSS write for a frame.
+    pan: true, pinch: true, rotate: true,
+    // return falsy to veto a frame's CSS write — this is how you constrain
     callback: (matrix) => Math.hypot(matrix.a, matrix.b) < 8
 });
 
 transformer.destroy();   // fully reversible`}</pre>
                     <p>
-                        Via the UMD build everything hangs off one global. Note that{' '}
-                        <code>window.Transformer</code> is the module namespace, so the class
-                        itself is <code>Transformer.Transformer</code>.
+                        The naming rule, everywhere: a <b>Transformer</b> is transform state,{' '}
+                        <b>interact</b> is that state plus input handling, and{' '}
+                        <b>Transformable</b> is the declarative React component over both.
                     </p>
                 </Band>
 
-                <Band label="Model" title="Two layers, one matrix">
+                <Band label="§2" title="The gesture model">
                     <div className="cm-grid-2">
                         <div>
-                            <h3>Committed and render</h3>
+                            <h3>Two layers, one matrix</h3>
                             <p>
-                                Each element carries a committed transform and a volatile
-                                render transform. Gesture handlers mutate the render layer and
-                                redraw; <code>complete()</code> merges it into the committed
-                                one and resets it. The element never moves at the seam.
+                                Every element carries a committed transform and a volatile render
+                                transform. Gestures mutate the render layer and redraw;{' '}
+                                <code>complete()</code> folds it into the committed one — exactly,
+                                via an idempotent decomposition — so the element never moves at
+                                the seam.
+                            </p>
+                        </div>
+                        <div>
+                            <h3>Pointer Events, no dependency</h3>
+                            <p>
+                                Mouse, touch and pen arrive through one API. Pointer capture keeps
+                                gestures tracking outside the element, coalesced events keep
+                                rotation exact across dropped frames, and a stuck pointer cannot
+                                poison the next gesture.
+                            </p>
+                        </div>
+                        <div>
+                            <h3>Pivots that stay put</h3>
+                            <p>
+                                Pinch and rotate happen about the gesture&rsquo;s midpoint,
+                                converted into the element&rsquo;s local space through the whole
+                                ancestor chain. Wheel increments fold before they accumulate,
+                                which keeps a continuous rotation numerically stable forever.
                             </p>
                         </div>
                         <div>
                             <h3>T · R · S · K</h3>
                             <p>
-                                A matrix is decomposed into translate, rotate, scale and
-                                shear, with a signed scaleY so reflections survive. The
-                                decomposition is an exact idempotent: a hundred thousand
-                                round-trips drift by exactly nothing.
-                            </p>
-                        </div>
-                        <div>
-                            <h3>The hierarchy is the DOM</h3>
-                            <p>
-                                There is no scene graph to register with. A transformer&rsquo;s
-                                ancestors are found by walking the DOM, and layout offsets
-                                between them — an element&rsquo;s own <code>left</code>, a
-                                positioned wrapper, an SVG viewBox — are composed in.
-                            </p>
-                        </div>
-                        <div>
-                            <h3>Writes are frame-coalesced</h3>
-                            <p>
-                                Many changes in one frame produce one CSS write. Reads and
-                                writes are batched across elements at bind time too, which is
-                                what keeps binding ten thousand elements linear rather than
-                                quadratic.
+                                Matrices decompose into translate, rotate, scale and shear with a
+                                signed scaleY, so non-uniform scale, skew and reflections all
+                                survive round-trips — drift after 100,000 cycles is exactly zero.
                             </p>
                         </div>
                     </div>
                 </Band>
 
-                <Band label="Demos" title="Six instruments">
+                <Band label="§3" title="Observed or managed">
                     <p>
-                        Each takes a different subject and palette, and each is a real scene
-                        driven by the library rather than a screenshot. The chrome, type,
-                        inspector rail and source viewer are shared.
+                        By default the hierarchy <b>is</b> the DOM: ancestors are discovered by
+                        walking parents, and layout offsets are re-measured per conversion,
+                        because nothing announces that a container moved. Zero ceremony, always
+                        current.
                     </p>
-                    <div className="cm-index" style={{ marginTop: 16 }}>
-                        {DEMOS.map((d) => (
-                            <a key={d.slug} href={`#/${d.slug}`} style={{ '--accent': d.accent }}>
-                                <span className="n">{d.index} · {d.subject}</span>
-                                <span className="t">{d.title}</span>
-                                <span className="d">{d.blurb}</span>
-                            </a>
-                        ))}
-                    </div>
-                </Band>
-
-                <Band label="Why" title="Four things that look easy">
                     <p>
-                        None of this is difficult in isolation. All of it is difficult
-                        together, and each one fails quietly rather than loudly — which is
-                        why it is worth someone else having already made the mistakes.
+                        A <code>TransformScene</code> trades ceremony for guarantees: members
+                        declare their parent, so conversions never walk the DOM — and layout is
+                        measured once, at registration and on an explicit{' '}
+                        <code>refreshLayout()</code>, so conversions never read geometry either.
+                        Tell the scene when something outside it moves; in exchange, deep and
+                        wide structures convert at pure-arithmetic speed. The{' '}
+                        <a href="#/examples/lab">Transform Lab</a> benchmarks the two modes side
+                        by side.
                     </p>
-                    <div className="cm-grid-2" style={{ marginTop: 16 }}>
-                        {[
-                            ['Nested rotation',
-                                'Invert the element’s own transform and it works — until it sits inside something rotated. Then it slides away from the pointer at 82px per 120px dragged. See demo 01, which lets you switch the wrong version back on.'],
-                            ['Non-uniform scale with shear',
-                                'Decompose as T·S·R with no shear term and a sheared, non-uniformly scaled element is mangled on every gesture end. The correct order is T·R·S·K, and the shear divisor is scaleX² — using the determinant passes three test cases and is still wrong.'],
-                            ['Pinch pivots',
-                                'One scale conjugated by one centre point means moving that pivot re-pivots everything accumulated so far. A 0.02% wheel notch at a new cursor position moved an element 211px before this was fixed.'],
-                            ['float32 in DOMMatrix',
-                                'Chromium’s translateSelf and scaleSelf round their arguments to float32. Sub-pixel positioning fails above 8.4e6px — well inside a zoomable canvas. Building matrices from components keeps it float64.']
-                        ].map(([title, body]) => (
-                            <div key={title}>
-                                <h3>{title}</h3>
-                                <p>{body}</p>
-                            </div>
-                        ))}
-                    </div>
                 </Band>
 
-                <Band label="API" title="Surface">
+                <Band label="§4" title="Coordinate conversion">
+                    <p>
+                        Everything reduces to three functions.{' '}
+                        <code>fromGlobalToLocal</code> carries a client-space point into an
+                        element&rsquo;s local space through every ancestor transform, layout
+                        offset, scroll offset and SVG viewBox on the way;{' '}
+                        <code>fromLocalToGlobal</code> is its exact inverse; and{' '}
+                        <code>fromGlobalToLocalDelta</code> converts a <b>vector</b>, so
+                        translation cancels by construction and only the linear part applies.
+                        The crosshair on every demo stage is <code>fromGlobalToLocal</code>{' '}
+                        running live.
+                    </p>
+                </Band>
+
+                <Band label="§5" title="The demos">
+                    <p>
+                        Fourteen instruments in three families. Every one is a real scene driven
+                        by the library — and every one shows its own source.
+                    </p>
+                    <Directory />
+                </Band>
+
+                <Band label="§6" title="API">
                     <table className="cm-api">
                         <thead>
-                            <tr><th>Signature</th><th>Returns</th><th>Description</th></tr>
+                            <tr><th>Core</th><th>Returns</th><th>Description</th></tr>
                         </thead>
                         <tbody>
                             {API.map(([sig, ret, desc]) => {
@@ -282,44 +303,18 @@ transformer.destroy();   // fully reversible`}</pre>
                         </tbody>
                     </table>
 
-                    <h3 style={{ marginTop: 26 }}>Options</h3>
+                    <h3 style={{ marginTop: 26 }}>transformer.js/react</h3>
                     <table className="cm-api">
-                        <thead>
-                            <tr><th>Option</th><th>Type</th><th>Description</th></tr>
-                        </thead>
                         <tbody>
-                            {OPTIONS.map(([name, type, desc]) => (
-                                <tr key={name}>
-                                    <td className="sig"><b>{name}</b></td>
-                                    <td className="sig">{type}</td>
+                            {REACT_API.map(([sig, ret, desc]) => (
+                                <tr key={sig}>
+                                    <td className="sig"><b>{sig}</b></td>
+                                    <td className="sig">{ret}</td>
                                     <td className="desc">{desc}</td>
                                 </tr>
                             ))}
                         </tbody>
                     </table>
-                </Band>
-
-                <Band label="Measured" title="What it costs">
-                    <p>
-                        Every figure below comes from <code>npm run bench</code>, which drives
-                        the built bundle in headless Chromium. The harness has a ±4% noise
-                        floor, established by running an identical build twice.
-                    </p>
-                    <div className="cm-grid-3" style={{ marginTop: 14 }}>
-                        {[
-                            ['2.7 µs', 'per gesture frame, one level'],
-                            ['16.9 µs', 'per gesture frame, sixty-four levels deep'],
-                            ['O(1)', 'gesture cost in element count'],
-                            ['~39 ms', 'to bind one thousand elements'],
-                            ['0', 'drift over 100,000 decompose cycles'],
-                            ['1e-16', 'relative scale error, 1e-6 to 1e+8']
-                        ].map(([value, label]) => (
-                            <div className="panel registration cm-figure" key={label}>
-                                <div className="mono cm-figure-v">{value}</div>
-                                <div className="label">{label}</div>
-                            </div>
-                        ))}
-                    </div>
                 </Band>
             </div>
             <Footer />

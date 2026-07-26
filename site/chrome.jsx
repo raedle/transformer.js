@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Transformer from '../src/transformer.js';
+import { GROUPS, PAGES, byGroup, byRoute, neighbours } from './registry.js';
 import { mountInstruments } from './demos/instruments.js';
 
 /**
- * Shared chrome. Every page in the collection is assembled from these, which is what
- * makes six different subjects read as one publication.
+ * Shared chrome. Every page is assembled from these pieces, which is what makes
+ * fifteen different subjects read as one publication.
  */
 
 /* ---- routing ------------------------------------------------------------- */
 
 /** Hash routing, so the built site works from a static host with no rewrite rules. */
 export function useRoute() {
-    const read = () => window.location.hash.replace(/^#\/?/, '') || '';
+    const read = () => window.location.hash.replace(/^#\/?/, '').replace(/\/$/, '') || '';
     const [route, setRoute] = useState(read);
 
     useEffect(() => {
@@ -26,42 +27,7 @@ export function useRoute() {
     return route;
 }
 
-/* ---- demo registry ------------------------------------------------------- */
-
-export const DEMOS = [
-    {
-        slug: 'atlas', index: '01', title: 'Atlas', accent: 'var(--cm-coral)',
-        blurb: 'A survey sheet that pans and zooms, with plates nested inside it that move on their own.',
-        subject: 'Nested transformers'
-    },
-    {
-        slug: 'plate', index: '02', title: 'Plate', accent: 'var(--cm-cyan)',
-        blurb: 'Deep zoom across fourteen orders of magnitude, with a live precision readout.',
-        subject: 'Numerical range'
-    },
-    {
-        slug: 'schematic', index: '03', title: 'Schematic', accent: 'var(--cm-green)',
-        blurb: 'An SVG drawing where the viewBox scales user units to pixels underneath the gestures.',
-        subject: 'SVG and viewBox'
-    },
-    {
-        slug: 'specimens', index: '04', title: 'Specimens', accent: 'var(--cm-yellow)',
-        blurb: 'Loose cards on a tray. Two fingers pinch and rotate; one drags.',
-        subject: 'Multi-touch'
-    },
-    {
-        slug: 'orrery', index: '05', title: 'Orrery', accent: 'var(--cm-violet)',
-        blurb: 'Rings within rings within rings. Depth is nearly free — the readout proves it.',
-        subject: 'Hierarchy depth'
-    },
-    {
-        slug: 'caliper', index: '06', title: 'Caliper', accent: 'var(--cm-coral)',
-        blurb: 'Decompose a matrix, recompose it ten thousand times, and measure the drift.',
-        subject: 'Decomposition'
-    }
-];
-
-/* ---- header, footer ------------------------------------------------------ */
+/* ---- colour mode ----------------------------------------------------------- */
 
 /**
  * Colour mode lives in App so it can drive Astryx's <Theme mode> prop, which is what
@@ -80,7 +46,51 @@ export function useColorMode() {
     return [mode, () => setMode(next[mode])];
 }
 
+/* ---- header ----------------------------------------------------------------- */
+
+function NavGroup({ group, route, open, onToggle }) {
+    const pages = byGroup(group.id);
+    const active = pages.some((p) => p.route === route);
+
+    return (
+        <div className="cm-navgroup" data-open={open}>
+            <button className="cm-navgroup-btn" data-active={active}
+                style={{ '--group-accent': group.accent }}
+                onClick={onToggle}>
+                {group.label}
+                <span className="chev" aria-hidden>▾</span>
+            </button>
+            {open && (
+                <div className="cm-navpanel registration">
+                    {pages.map((p) => (
+                        <a key={p.route} href={`#/${p.route}`}
+                            data-active={p.route === route}
+                            style={{ '--accent': p.accent }}>
+                            <span className="n">{p.index}</span>
+                            <span className="t">{p.title}</span>
+                            <span className="d">{p.blurb}</span>
+                        </a>
+                    ))}
+                </div>
+            )}
+        </div>
+    );
+}
+
 export function Header({ route, mode, onCycleMode }) {
+    const [openGroup, setOpenGroup] = useState(null);
+
+    // Any navigation or outside click closes the panel.
+    useEffect(() => { setOpenGroup(null); }, [route]);
+    useEffect(() => {
+        if (!openGroup) return undefined;
+        const close = (event) => {
+            if (!event.target.closest('.cm-navgroup')) setOpenGroup(null);
+        };
+        window.addEventListener('pointerdown', close);
+        return () => window.removeEventListener('pointerdown', close);
+    }, [openGroup]);
+
     return (
         <header className="cm-header">
             <a className="cm-brand" href="#/">
@@ -88,19 +98,45 @@ export function Header({ route, mode, onCycleMode }) {
                 <span className="v">v{Transformer.version}</span>
             </a>
             <nav className="cm-nav" aria-label="Sections">
-                <a href="#/" data-active={route === ''}>overview</a>
-                {DEMOS.map((d) => (
-                    <a key={d.slug} href={`#/${d.slug}`} data-active={route === d.slug}>
-                        {d.index} {d.title.toLowerCase()}
-                    </a>
+                <a href="#/" data-active={route === ''} className="cm-nav-overview">overview</a>
+                {GROUPS.map((group) => (
+                    <NavGroup key={group.id} group={group} route={route}
+                        open={openGroup === group.id}
+                        onToggle={() => setOpenGroup(openGroup === group.id ? null : group.id)} />
                 ))}
             </nav>
             <div className="cm-header-end">
+                <a className="cm-gh" href="https://github.com/raedle/transformer.js">github</a>
                 <button className="cm-mode" onClick={onCycleMode} title="Cycle colour mode">
                     {mode}
                 </button>
             </div>
         </header>
+    );
+}
+
+/** The strip under the header on every demo page: where you are, and prev/next. */
+export function SubNav({ page }) {
+    const group = GROUPS.find((g) => g.id === page.group);
+    const { prev, next } = neighbours(page);
+
+    return (
+        <div className="cm-subnav" style={{ '--accent': page.accent }}>
+            <span className="cm-subnav-crumb">
+                <i className="cm-swatch" />
+                <span className="label">{group.label}</span>
+                <b>{page.index}</b> {page.title}
+            </span>
+            <span className="cm-subnav-steps">
+                {prev
+                    ? <a href={`#/${prev.route}`} title={prev.title}>← {prev.index}</a>
+                    : <span className="dim">←</span>}
+                <a href="#/" title="Overview">index</a>
+                {next
+                    ? <a href={`#/${next.route}`} title={next.title}>{next.index} →</a>
+                    : <span className="dim">→</span>}
+            </span>
+        </div>
     );
 }
 
@@ -122,16 +158,16 @@ export function Footer() {
 
 /* ---- editorial bands ----------------------------------------------------- */
 
-/** A documentation band: label column on the left, prose on the right. */
-export function Band({ label, title, children }) {
+/** A documentation band: number + label column on the left, prose on the right. */
+export function Band({ label, title, children, accent }) {
     return (
-        <section className="cm-band">
+        <section className="cm-band" style={accent ? { '--accent': accent } : undefined}>
             <div className="cm-band-head">
-                <div className="label">{label}</div>
+                <div className="label cm-band-label">{label}</div>
                 {title ? <h2>{title}</h2> : <div />}
             </div>
             <div className="cm-cols">
-                <div />
+                <div className="cm-band-rule" />
                 <div>{children}</div>
             </div>
         </section>
@@ -170,7 +206,7 @@ e ${f(m.e, 1)}   f ${f(m.f, 1)}`}
 
 /**
  * Every demo exposes its own source. The files are imported raw at build time by the
- * demo modules and handed here, so what you read is exactly what runs.
+ * page modules and handed here, so what you read is exactly what runs.
  */
 export function SourceDialog({ files, onClose }) {
     const names = Object.keys(files);
@@ -221,25 +257,21 @@ export function SourceDialog({ files, onClose }) {
 /* ---- demo shell ---------------------------------------------------------- */
 
 /**
- * The frame every demo shares: full-height stage on the left, fixed-width inspector
- * rail on the right, documentation band underneath, compact footer.
+ * The frame every demo shares: subnav strip, full-height stage on the left, fixed
+ * inspector rail on the right, documentation band underneath, compact footer.
  */
-export function DemoShell({ demo, stageRef, rail, docs, source, resolveTarget }) {
+export function DemoShell({ page, stageRef, rail, docs, source, resolveTarget, instruments = true }) {
     const [showSource, setShowSource] = useState(false);
 
-    // Every demo gets the instrument layer: the crosshair reads live coordinates in
-    // the local space of whatever is under it, and grabbing something draws its own
-    // axes on it. Mounted here rather than per demo so the collection behaves alike.
     const resolveRef = useRef(resolveTarget);
     resolveRef.current = resolveTarget;
 
     useEffect(() => {
         const stage = stageRef.current;
-        if (!stage) return undefined;
+        if (!stage || !instruments) return undefined;
 
-        const instruments = mountInstruments(stage, (event) => {
+        const mounted = mountInstruments(stage, (event) => {
             if (resolveRef.current) return resolveRef.current(event);
-            // Default: the nearest ancestor of the pointer that carries a transformer.
             let element = event.target;
             while (element && element !== stage) {
                 if (element.transformer) return element.transformer;
@@ -248,42 +280,46 @@ export function DemoShell({ demo, stageRef, rail, docs, source, resolveTarget })
             return null;
         });
 
-        return () => instruments.destroy();
-    }, [stageRef]);
+        return () => mounted.destroy();
+         
+    }, [stageRef, instruments]);
 
     return (
         <>
-            <div className="cm-demo" style={{ '--accent': demo.accent }}>
+            <SubNav page={page} />
+            <div className="cm-demo" style={{ '--accent': page.accent }}>
                 <div className="cm-stage" ref={stageRef}>
                     <div className="cm-stage-tag">
                         <span className="cm-swatch" />
-                        {demo.index} · {demo.title} · {demo.subject}
+                        {page.index} · {page.title}
                     </div>
                 </div>
                 <aside className="cm-rail">
                     {rail}
-                    <section>
-                        <h4>Source</h4>
-                        <div className="cm-controls">
-                            <button className="cm-btn" onClick={() => setShowSource(true)}>
-                                view source
-                            </button>
-                        </div>
-                    </section>
+                    {source && (
+                        <section>
+                            <h4>Source</h4>
+                            <div className="cm-controls">
+                                <button className="cm-btn" onClick={() => setShowSource(true)}>
+                                    view source
+                                </button>
+                            </div>
+                        </section>
+                    )}
                 </aside>
             </div>
 
             <div className="cm-page">{docs}</div>
             <Footer />
 
-            {showSource && (
+            {showSource && source && (
                 <SourceDialog files={source} onClose={() => setShowSource(false)} />
             )}
         </>
     );
 }
 
-/* ---- shared demo helpers ------------------------------------------------- */
+/* ---- shared hooks ---------------------------------------------------------- */
 
 /**
  * Functional-update guard: keeps the PREVIOUS state object when nothing changed, so
@@ -317,6 +353,7 @@ export function useTicker(fn, deps = []) {
         };
         raf = requestAnimationFrame(tick);
         return () => cancelAnimationFrame(raf);
+         
     }, deps);
 }
 
@@ -362,3 +399,5 @@ export function useGestureCost() {
         }
     }), []);
 }
+
+export { PAGES, GROUPS, byRoute };

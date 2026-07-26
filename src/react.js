@@ -61,7 +61,7 @@ export function TransformSceneProvider({ scene: external, onScene, children }) {
         return () => {
             if (!external) scene.destroy();
         };
-        // eslint-disable-next-line
+         
     }, [scene]);
 
     return createElement(
@@ -151,7 +151,7 @@ export function useInteract(ref, options = {}) {
             }
         };
         // Rebind when the element identity or scene membership changes.
-        // eslint-disable-next-line
+         
     }, [ref, scene, parent, parentReady]);
 
     return { transformer, ready: transformer !== null };
@@ -188,7 +188,7 @@ export const Transformable = forwardRef(function Transformable(
             notified.current = transformer;
             onTransformer(transformer);
         }
-        // eslint-disable-next-line
+         
     }, [transformer]);
 
     const child = createElement(as, { ...rest, ref: elementRef }, children);
