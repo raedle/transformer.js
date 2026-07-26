@@ -33,14 +33,34 @@ const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
  *   `duration`  ms (650). 0 applies instantly.
  * @returns {Promise<void>} Resolves when the animation lands (or is superseded).
  */
+/**
+ * The element's untransformed border-box size, unrounded. offsetWidth/offsetHeight
+ * are defined as integers, and the half-pixel they lose becomes a visible centring
+ * error once the camera magnifies it.
+ */
+function borderBoxSize(element) {
+    const style = getComputedStyle(element);
+    const width = parseFloat(style.width);
+    const height = parseFloat(style.height);
+    if (!Number.isFinite(width) || !Number.isFinite(height)) {
+        return { width: element.offsetWidth || 100, height: element.offsetHeight || 100 };
+    }
+    // Computed width/height resolve to the border box under box-sizing: border-box
+    // and to the content box otherwise — only the latter needs the edges added.
+    if (style.boxSizing === 'border-box') {
+        return { width, height };
+    }
+    const edge = (a, b) => (parseFloat(style[a]) || 0) + (parseFloat(style[b]) || 0);
+    return {
+        width: width + edge('paddingLeft', 'paddingRight') + edge('borderLeftWidth', 'borderRightWidth'),
+        height: height + edge('paddingTop', 'paddingBottom') + edge('borderTopWidth', 'borderBottomWidth')
+    };
+}
+
 export function frameTarget(camera, target, options) {
     const { viewport, padding = 0.18, duration = 650 } = options;
     const element = target.element;
-    const bounds = options.bounds || {
-        x: 0, y: 0,
-        width: element.offsetWidth || 100,
-        height: element.offsetHeight || 100
-    };
+    const bounds = options.bounds || { x: 0, y: 0, ...borderBoxSize(element) };
 
     // Target local -> world local: undo the camera's own frame from the target's.
     const worldAffine = camera.composedGlobalAffine();
