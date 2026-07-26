@@ -1,0 +1,92 @@
+{
+  "results": {
+    "drag.K1": {
+      "value": 2.850000023841858,
+      "unit": "us/frame"
+    },
+    "drag.K2": {
+      "value": 3.299999952316284,
+      "unit": "us/frame"
+    },
+    "drag.K5": {
+      "value": 3.900000035762787,
+      "unit": "us/frame"
+    },
+    "drag.K16": {
+      "value": 5.949999988079071,
+      "unit": "us/frame"
+    },
+    "drag.K64": {
+      "value": 16.80000001192093,
+      "unit": "us/frame"
+    },
+    "pinch.K1": {
+      "value": 2.949999988079071,
+      "unit": "us/frame"
+    },
+    "pinch.K5": {
+      "value": 3.900000035762787,
+      "unit": "us/frame"
+    },
+    "delta.K1": {
+      "value": 0.24000000953674316,
+      "unit": "us/call"
+    },
+    "toLocal.K1": {
+      "value": 4.459999990463257,
+      "unit": "us/call"
+    },
+    "delta.K8": {
+      "value": 0.47999999523162845,
+      "unit": "us/call"
+    },
+    "toLocal.K8": {
+      "value": 14.720000004768371,
+      "unit": "us/call"
+    },
+    "delta.K32": {
+      "value": 1.1,
+      "unit": "us/call"
+    },
+    "toLocal.K32": {
+      "value": 49.12000000476837,
+      "unit": "us/call"
+    },
+    "compose": {
+      "value": 0.48000001907348633,
+      "unit": "us/call"
+    },
+    "init.N250": {
+      "value": 2.899999976158142,
+      "unit": "ms"
+    },
+    "init.N1000": {
+      "value": 9.400000095367432,
+      "unit": "ms"
+    },
+    "init.N4000": {
+      "value": 39.800000071525574,
+      "unit": "ms"
+    },
+    "groupMove.M10": {
+      "value": 2.5,
+      "unit": "us/frame"
+    },
+    "groupMove.M100": {
+      "value": 2.600000023841858,
+      "unit": "us/frame"
+    },
+    "groupMove.M1000": {
+      "value": 2.399999976158142,
+      "unit": "us/frame"
+    },
+    "manyActive.N50": {
+      "value": 22.50000238418579,
+      "unit": "us/frame"
+    },
+    "manyActive.N500": {
+      "value": 242.49999821186066,
+      "unit": "us/frame"
+    }
+  }
+}

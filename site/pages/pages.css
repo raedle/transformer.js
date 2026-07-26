@@ -1,0 +1,43 @@
+/* ---- 02 Native Gestures --------------------------------------------------- */
+
+.gesture-subject {
+    width: 220px; height: 140px; box-sizing: border-box;
+    padding: 14px 16px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    cursor: grab;
+}
+.gesture-subject b { display: block; font-family: var(--cm-mono); font-size: 13px; letter-spacing: 0.12em; color: var(--cm-coral); }
+.gesture-subject span { display: block; margin-top: 3px; font-family: var(--cm-mono); font-size: 9.5px; color: var(--color-text-tertiary); }
+.gesture-subject .cx, .gesture-subject .cy { position: absolute; background: var(--cm-rule-strong); }
+.gesture-subject .cx { left: 50%; top: 62%; width: 1px; height: 34px; }
+.gesture-subject .cy { top: 62%; left: calc(50% - 17px); height: 1px; width: 35px; margin-top: 17px; }
+
+.gesture-contact {
+    position: absolute; left: 0; top: 0; z-index: 8;
+    width: 34px; height: 34px; margin: -17px 0 0 -17px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--cm-coral) 18%, transparent);
+    border: 1.5px solid var(--cm-coral);
+    color: var(--cm-coral);
+    font-family: var(--cm-mono); font-size: 11px;
+    cursor: grab; touch-action: none; user-select: none;
+}
+.gesture-pivot {
+    position: absolute; left: 0; top: 0; z-index: 8;
+    width: 0; height: 0; cursor: grab; touch-action: none;
+}
+.gesture-pivot i { position: absolute; background: var(--cm-violet); }
+.gesture-pivot i:first-child { left: -9px; top: 0; width: 18px; height: 1.5px; }
+.gesture-pivot i:nth-child(2) { top: -9px; left: 0; height: 18px; width: 1.5px; }
+.gesture-pivot span {
+    position: absolute; left: 8px; top: 6px;
+    font-family: var(--cm-mono); font-size: 9px; letter-spacing: 0.08em;
+    color: var(--cm-violet);
+}
+.gesture-pivot::after {
+    content: ''; position: absolute; left: -13px; top: -13px;
+    width: 26px; height: 26px; border-radius: 50%;
+}

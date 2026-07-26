@@ -1,0 +1,255 @@
+/*
+ * Cluster C — the React family (09–12).
+ *
+ * These four pages are the one place where the stage content is React: the pages
+ * portal their Transformable trees into the DemoShell stage node, so the layer
+ * classes here are positioned overlays rather than imperative scene graphs.
+ * Prefixes: .rx- shared, .rcp- 09, .rhk- 10, .rsc- 11, .rfa- 12.
+ */
+
+/* ---- shared React stage layer --------------------------------------------- */
+
+.rx-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
+/* ---- 09 React Components --------------------------------------------------- */
+
+.rcp-card {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 148px;
+    box-sizing: border-box;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    /* Slots are assigned by array index, so a shuffle animates left/top while the
+       transformer's transform (and identity) rides along untouched. */
+    transition: left 0.35s ease, top 0.35s ease;
+}
+.rcp-card[data-specimen='true'] { border-color: var(--hue); }
+.rcp-card header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 6px 9px 4px;
+    border-bottom: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+}
+.rcp-card header b { color: var(--hue); font-weight: 600; }
+.rcp-card header span { color: var(--color-text-tertiary); }
+.rcp-card svg { display: block; width: 100%; height: 72px; }
+.rcp-card footer {
+    padding: 3px 9px 5px;
+    border-top: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-tertiary);
+}
+
+.rcp-log {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--cm-mono);
+    font-size: 10px;
+    line-height: 1.7;
+    color: var(--color-text-secondary);
+}
+.rcp-log li b { color: var(--cm-cyan); font-weight: 500; }
+
+/* ---- 10 React Hooks ---------------------------------------------------------- */
+
+.rhk-dial {
+    position: absolute;
+    width: 216px;
+    box-sizing: border-box;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 5px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.rhk-dial[data-enabled='false'] {
+    cursor: not-allowed;
+    border-style: dashed;
+}
+.rhk-dial header {
+    display: flex;
+    justify-content: space-between;
+    padding: 7px 10px 5px;
+    border-bottom: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+}
+.rhk-dial header b { color: var(--cm-cyan); font-weight: 600; }
+.rhk-dial header span { color: var(--color-text-tertiary); }
+.rhk-dial svg { display: block; width: 100%; }
+.rhk-digits {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 10px;
+    padding: 6px 10px 8px;
+    border-top: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono);
+    font-size: 10px;
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+.rhk-digits i {
+    font-style: normal;
+    color: var(--color-text-tertiary);
+    margin-right: 5px;
+}
+
+/* ---- 11 React Scene ----------------------------------------------------------- */
+
+.rsc-node {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px solid var(--kind);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--kind) 6%, var(--cm-panel));
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.rsc-node[data-kind='frame'] { --kind: var(--cm-cyan); }
+.rsc-node[data-kind='panel'] { --kind: var(--cm-green); }
+.rsc-node[data-kind='chip'] { --kind: var(--cm-yellow); }
+.rsc-node[data-kind='tag'] { --kind: var(--cm-violet); }
+.rsc-node[data-selected='true'] {
+    border-width: 1.5px;
+    background: color-mix(in srgb, var(--kind) 13%, var(--cm-panel));
+}
+.rsc-tab {
+    position: absolute;
+    left: 5px;
+    top: 3px;
+    font-style: normal;
+    font-family: var(--cm-mono);
+    font-size: 8.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--kind);
+    pointer-events: none;
+}
+
+.rsc-chain {
+    margin: 0;
+    font-family: var(--cm-mono);
+    font-size: 10px;
+    line-height: 1.7;
+    color: var(--color-text-secondary);
+    overflow-wrap: anywhere;
+}
+.rsc-chain b { color: var(--cm-cyan); font-weight: 500; }
+
+/* ---- 12 React Focus Atlas ----------------------------------------------------- */
+
+.rfa-world {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 2400px;
+    height: 1600px;
+    box-sizing: border-box;
+    border: 1px dashed var(--cm-rule-strong);
+    background-image:
+        linear-gradient(var(--cm-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--cm-grid) 1px, transparent 1px);
+    background-size: 100px 100px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.rfa-world > .rfa-datum {
+    position: absolute;
+    left: 8px;
+    top: 4px;
+    font-family: var(--cm-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--color-text-tertiary);
+    pointer-events: none;
+}
+
+.rfa-sector {
+    position: absolute;
+    box-sizing: border-box;
+    border: 1px dashed color-mix(in srgb, var(--cm-cyan) 60%, transparent);
+    border-radius: 6px;
+    cursor: grab;
+    touch-action: none;
+}
+.rfa-sector > .rfa-tab {
+    position: absolute;
+    left: 8px;
+    top: 5px;
+    font-style: normal;
+    font-family: var(--cm-mono);
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--cm-cyan);
+    pointer-events: none;
+}
+
+.rfa-plate {
+    position: absolute;
+    width: 150px;
+    box-sizing: border-box;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.rfa-plate[data-focused='true'] { border-color: var(--cm-cyan); border-width: 1.5px; }
+.rfa-plate header {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 8px 3px;
+    border-bottom: 1px solid var(--cm-rule);
+    font-family: var(--cm-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+}
+.rfa-plate header b { color: var(--cm-cyan); font-weight: 600; }
+.rfa-plate header span { color: var(--color-text-tertiary); }
+.rfa-plate svg { display: block; width: 100%; height: 76px; }
+
+.rfa-contact {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 8;
+    width: 34px;
+    height: 34px;
+    margin: -17px 0 0 -17px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--cm-cyan) 18%, transparent);
+    border: 1.5px solid var(--cm-cyan);
+    color: var(--cm-cyan);
+    font-family: var(--cm-mono);
+    font-size: 11px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.rfa-contact[data-live='false'] { display: none; }

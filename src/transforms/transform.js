@@ -1,21 +1,42 @@
-import Point from '../utils/point';
-import Matrix from '../utils/matrix';
+import {
+    identity,
+    preMultiplyAbout,
+    preMultiplyAboutInverse,
+    isInvertible,
+    toDOMMatrix
+} from '../utils/affine';
 
 /**
  * The base class for a transforms.
- * 
+ *
+ * State is held as six plain numbers (see utils/affine), not a DOMMatrix: this class's
+ * apply/unapply run once per transform per hierarchy level per frame, and DOMMatrix
+ * multiplication measured 189x slower than the equivalent scalar arithmetic. The
+ * DOMMatrix view is still available via `matrix` for the API boundary.
+ *
  * @class Transform
  */
 export default class Transform {
 
     /**
      * Creates an instance of Transform. It will create an instance with a default identity matrix.
-     * 
+     *
      * @memberOf Transform
      */
     constructor() {
-        this.matrix = Matrix.identity(3);
-        this._centerPoint = new Point(0, 0);
+        this.affine = identity();
+        this._centerPoint = new DOMPoint(0, 0);
+    }
+
+    /**
+     * This transform as a DOMMatrix. Allocates — not for use in a gesture loop.
+     *
+     * @returns {DOMMatrix}
+     *
+     * @memberOf Transform
+     */
+    get matrix() {
+        return toDOMMatrix(this.affine);
     }
 
     get centerPoint() {
@@ -23,41 +44,66 @@ export default class Transform {
     }
 
     /**
-     * Applies this transform to the matrix given as parameter.
-     * 
-     * @param {any} matrix The matrix to which this transform will be applied.
-     * 
+     * Applies this transform to the affine given as parameter.
+     *
+     * Computes `m <- C * T * C^-1 * m`, where C translates to this transform's center
+     * point. Conjugating by C is what makes the transform pivot around that point
+     * rather than around the origin. Done longhand it needs no temporaries at all.
+     *
+     * @param {Array} m The six-number affine to apply to, mutated in place.
+     *
      * @memberOf Transform
      */
-    apply(matrix) {
-        const centerPointMatrix = Matrix.identity(3);
-        centerPointMatrix.translate(this._centerPoint.x, this._centerPoint.y);
-
-        matrix.multiplyBy(centerPointMatrix.inverse);
-        matrix.multiplyBy(this.matrix);
-        matrix.multiplyBy(centerPointMatrix);
+    apply(m) {
+        preMultiplyAbout(m, this.affine, this._centerPoint.x, this._centerPoint.y);
     }
 
     /**
-     * Unapplies this transformation from the matrix given as paramter.
-     * 
-     * @param {any} matrix The matrix from which this transform will be unapplied.
-     * 
+     * Unapplies this transformation from the affine given as paramter.
+     *
+     * @param {Array} m The six-number affine to unapply from, mutated in place.
+     *
      * @memberOf Transform
      */
-    unapply(matrix) {
-        const centerPointMatrix = Matrix.identity(3);
-        centerPointMatrix.translate(this._centerPoint.x, this._centerPoint.y);
+    unapply(m) {
+        preMultiplyAboutInverse(m, this.affine, this._centerPoint.x, this._centerPoint.y);
+    }
 
-        matrix.multiplyBy(centerPointMatrix.inverse);
-        // console.log('matrix1 %o', this.matrix.toString());
-        matrix.multiplyBy(this.matrix.inverse);
-        // console.log('matrix2 %o', this.matrix.toString());
-        matrix.multiplyBy(centerPointMatrix);
+    /**
+     * Returns this transform's matrix, inverted.
+     *
+     * @throws {Error} If the matrix is singular.
+     * @returns {DOMMatrix} The inverted matrix.
+     *
+     * @memberOf Transform
+     */
+    inverseMatrix() {
+        if (!isInvertible(this.affine)) {
+            throw new Error(`${this.constructor.name} matrix is not invertible`);
+        }
+        return toDOMMatrix(this.affine).inverse();
     }
 
     get inverse() {
         throw new Error(`inverse not implemented for ${this.constructor.name}`);
+    }
+
+    /**
+     * Copies this transform's center point onto another transform.
+     *
+     * Used by the `inverse` getters: a transform reconstructed from an inverted
+     * matrix has no pivot, so without this it would not actually be an inverse of a
+     * transform that has one.
+     *
+     * @param {Transform} transform The transform to copy the center point to.
+     * @returns {Transform} The same transform, for chaining.
+     *
+     * @memberOf Transform
+     */
+    copyCenterPointTo(transform) {
+        transform.centerPoint.x = this._centerPoint.x;
+        transform.centerPoint.y = this._centerPoint.y;
+        return transform;
     }
 
     reset() {
@@ -65,9 +111,7 @@ export default class Transform {
         this._centerPoint.y = 0;
     }
 
-    /* jshint ignore:start */
-    static from(matrix) {
-        throw new Error(`inverse not implemented for transform`);
+    static from() {
+        throw new Error(`from not implemented for transform`);
     }
-    /* jshint ignore:end */
 }

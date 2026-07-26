@@ -2,11 +2,17 @@ import Transform from './transform';
 
 /**
  * The transform group can hold multiple transform of type TranslateTransform, RotateTransform,
- * ScaleTransform, or even another TransformGroup. When the apply function is called, it will apply all
- * added transform in the exact order in which they have been added to the transform group. The unapply
- * function will unapply all transform in the reverse order in which they have been added to the
- * transform group.
- * 
+ * ScaleTransform, SkewTransform, or even another TransformGroup. When the apply function is called, it
+ * will apply all added transform in the exact order in which they have been added to the transform
+ * group. The unapply function will unapply all transform in the reverse order in which they have been
+ * added to the transform group.
+ *
+ * Note that a group's OWN centerPoint and matrix, inherited from Transform, are unused: apply() and
+ * unapply() are overridden here and never call super, so they delegate to the children only. Setting a
+ * pivot on a group therefore has no effect — set it on the individual transforms instead. (Changing
+ * this would silently alter the composition of every existing group, so it is documented rather than
+ * "fixed".)
+ *
  * @class TransformGroup
  * @extends {Transform}
  */
@@ -67,13 +73,16 @@ export default class TransformGroup extends Transform {
             throw new Error(`transform needs to be of type ${Transform.name}`);
         }
 
+        // Transforms are stored as {inverse, transform} wrappers, so the entry has to
+        // be located by its transform property rather than by identity on the array.
+        const idx = this.transforms.findIndex((entry) => entry.transform === transform);
+
         // Check if transform is part of transform group.
-        if (!this.transforms.contains(transform)) {
+        if (idx === -1) {
             throw new Error(`transform is not part of this transform group`);
         }
 
         // Remove transform from transform group.
-        const idx = this.transforms.indexOf(transform);
         this.transforms.splice(idx, 1);
     }
 
@@ -110,17 +119,21 @@ export default class TransformGroup extends Transform {
      */
     unapply(matrix, type = null) {
 
-        // Unapply each transform from the matrix in reverse order.
-        this.transforms.slice().reverse().forEach(({
-          transform,
-            inverse
-        }) => {
+        // Iterated backwards rather than via slice().reverse(), which allocated two
+        // arrays per group per call — 2K-1 of them on every gesture frame.
+        for (let i = this.transforms.length - 1; i >= 0; i--) {
+            const { transform, inverse } = this.transforms[i];
+
             if (type && !(transform instanceof type) && !(transform instanceof TransformGroup)) {
-                return;
+                continue;
             }
-            // console.log('unapply inverse=%o transform=%o', inverse, transform.toString());
-            inverse ? transform.apply(matrix, type) : transform.unapply(matrix, type);
-        });
+
+            if (inverse) {
+                transform.apply(matrix, type);
+            } else {
+                transform.unapply(matrix, type);
+            }
+        }
     }
 
     /**
@@ -145,7 +158,10 @@ export default class TransformGroup extends Transform {
      */
     toString() {
         return `${this.constructor.name} [transforms=[${this.transforms.map(({ transform, inverse }) => {
-            return inverse ? transform.inverse.toString() : transform.toString();
+            // Nested groups (and the bare base class) have no `inverse` getter, and
+            // reaching for it used to throw. Printing should never throw, so mark the
+            // entry instead. Leaf transforms also skip an inversion they do not need.
+            return inverse ? `inverse(${transform.toString()})` : transform.toString();
         }).join(", ")}]]`;
     }
 }

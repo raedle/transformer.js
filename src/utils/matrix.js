@@ -1,573 +1,423 @@
 /**
- * The matrix class provides convenient functions for affine transformations, e.g., translate, rotate,
- * and scale. It also offers functions like matrix multiplication or creating an inverse matrix.
- * 
- * @class Matrix
+ * Helpers around the built-in DOMMatrix.
+ *
+ * This module replaces a hand-rolled 3x3 matrix class. DOMMatrix is Baseline
+ * "widely available" and gives us native parsing of CSS transform strings, native
+ * inversion, and full float64 precision -- the old class quantized every element of
+ * every product to 3 decimals, which compounded across a gesture.
+ *
+ * Conventions worth knowing:
+ * - DOMMatrix is column-vector, same as the class it replaces: a, b, c, d, e, f map
+ *   to CSS matrix(a, b, c, d, e, f). The old class's tx/ty are DOMMatrix's e/f.
+ * - preMultiplySelf(M) computes `this = M * this`, which is what the old
+ *   multiplyBy(M) did.
+ * - DOMMatrix is 4x4 internally with an is2D flag. Stay on the 2D methods: anything
+ *   touching z flips is2D false and makes toString() emit matrix3d(...).
  */
-export default class Matrix {
 
-    /**
-     * Creates an instance of Matrix. The matrix needs to be a two-dimensional array. The first index will
-     * be rows and the second index will be columns. The array needs to be in a n x m format. For example,
-     * an array [[1, 2, 3], [4, 5, 6], [7, 8 ,9]] will result in the following matrix:
-     * 
-     * 1   2   3
-     * 4   5   6
-     * 7   8   9
-     * 
-     * @param {any} M A two-dimensional array.
-     * 
-     * @memberOf Matrix
-     */
-    constructor(M) {
+const EPSILON = 1e-9;
 
-        if (typeof M === 'undefined' || !Array.isArray(M)) {
-            throw new Error(`first parameter needs to be a two-dimensional array`);
+const DEG_TO_RAD = Math.PI / 180;
+
+/*
+ * Matrix constructors.
+ *
+ * These deliberately build a DOMMatrix from explicit components rather than calling
+ * translateSelf/scaleSelf/skewXSelf, because in Chromium those helpers round their
+ * arguments to FLOAT32 — they route through the compositor's transform type, which is
+ * backed by 32-bit floats. Direct component assignment does not: DOMMatrix storage
+ * itself is float64, and construction, property assignment, preMultiplySelf and
+ * toFloat64Array all preserve it exactly.
+ *
+ * Measured: 1.2345678901234567 through translateSelf comes back as 1.2345678806304932
+ * (~7 significant digits). Over 2000 accumulated scale operations the error reaches
+ * 1.9e-5 via scaleSelf versus 2.7e-14 via direct construction — a difference of nine
+ * orders of magnitude, and easily visible on a zoomed canvas.
+ */
+
+/**
+ * @param {Number} tx Translation in x.
+ * @param {Number} ty Translation in y.
+ * @returns {DOMMatrix} A pure translation.
+ */
+export function translation(tx, ty) {
+    return new DOMMatrix([1, 0, 0, 1, tx, ty]);
+}
+
+/**
+ * @param {Number} sx Scale factor in x.
+ * @param {Number} sy Scale factor in y.
+ * @returns {DOMMatrix} A pure scale.
+ */
+export function scaling(sx, sy) {
+    return new DOMMatrix([sx, 0, 0, sy, 0, 0]);
+}
+
+/**
+ * @param {Number} degrees Rotation in degrees.
+ * @returns {DOMMatrix} A pure rotation.
+ */
+export function rotation(degrees) {
+    const radians = degrees * DEG_TO_RAD;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+
+    return new DOMMatrix([cos, sin, -sin, cos, 0, 0]);
+}
+
+/**
+ * @param {Number} factor Shear factor along x. A tangent, not an angle.
+ * @returns {DOMMatrix} A pure shear.
+ */
+export function shear(factor) {
+    return new DOMMatrix([1, 0, factor, 1, 0, 0]);
+}
+
+/**
+ * Reads a DOM element's current transform as a DOMMatrix.
+ *
+ * PRECISION LIMIT. `getComputedStyle().transform` is a SERIALIZATION, and browsers
+ * emit only about six significant digits. Reading a transform back out of the DOM
+ * therefore snaps it to a coarse grid:
+ *
+ *   |translate| 1e5 px -> ~0.22 px error
+ *   |translate| 1e6 px -> ~2.2 px
+ *   |translate| 1e8 px -> ~220 px
+ *
+ * WebKit is worse for very small scales, using six DECIMAL places rather than six
+ * significant digits: a scale of 1.2e-7 reads back as exactly 0.
+ *
+ * The snap is idempotent -- reading, recomposing and writing repeatedly converges
+ * after one cycle rather than drifting -- and the library only reads here, in the
+ * constructor. `complete()` deliberately commits from the composed matrix instead of
+ * re-reading. But any consumer that persists a transform through the DOM and restores
+ * it inherits this limit, which is what caps usable panning at roughly 2.8e5 px.
+ *
+ * @param {Element} element A DOM element (HTMLElement or SVGElement).
+ * @returns {DOMMatrix} The element's transform, or identity if it has none.
+ */
+export function fromElement(element) {
+
+    if (element instanceof SVGElement) {
+        // An SVG `transform` attribute is usually in function form ("rotate(45)",
+        // "translate(10,20)"). That is not valid CSS -- unitless angles are rejected --
+        // so the DOMMatrix string constructor would throw on it. consolidate()
+        // collapses the SVGTransformList into a single matrix and handles every form.
+        // It returns null when the element has no transform attribute, in which case
+        // we fall through to computed style, since SVG also accepts CSS transforms.
+        const baseVal = element.transform && element.transform.baseVal;
+        const consolidated = baseVal ? baseVal.consolidate() : null;
+
+        if (consolidated) {
+            // consolidate() yields an SVGMatrix, which is NOT a DOMMatrix instance
+            // (despite the two being aliases in some engines). It shares a..f, so
+            // fromMatrix converts it.
+            return DOMMatrix.fromMatrix(consolidated.matrix);
         }
-        this.matrix = M;
     }
 
-    /**
-     * Sets the matrix. The matrix needs to be a two-dimensional array. The first index will be rows and
-     * the second index will be columns. The array needs to be in a n x m format.
-     * 
-     * @memberOf Matrix
-     */
-    set matrix(matrix) {
-        this._matrix = matrix;
-        this._rows = matrix.length;
-        this._columns = matrix[0].length;
+    if (element.nodeType === 1) {
+        const style = window.getComputedStyle(element);
+
+        // getComputedStyle returns "none" for an untransformed element, which the
+        // DOMMatrix constructor accepts as identity.
+        const transform = new DOMMatrix(style.transform);
+
+        return composeIndividualTransforms(element, style, transform);
     }
 
-    /**
-     * Returns the matrix as a two-dimensional array.
-     * 
-     * @memberOf Matrix
-     */
-    get matrix() {
-        return this._matrix;
+    return new DOMMatrix();
+}
+
+const ANGLE_UNITS = {
+    deg: 1,
+    grad: 0.9,
+    rad: 180 / Math.PI,
+    turn: 360
+};
+
+/** Parses a CSS <angle> to degrees. */
+function toDegrees(value) {
+    const match = /^([-+]?[\d.eE+-]+)(deg|grad|rad|turn)?$/.exec(value.trim());
+    if (!match) {
+        return 0;
+    }
+    return parseFloat(match[1]) * (ANGLE_UNITS[match[2]] || 1);
+}
+
+/** Parses a CSS <length-percentage> against a reference size. */
+function toPixels(value, reference) {
+    const text = value.trim();
+    if (text.endsWith('%')) {
+        return (parseFloat(text) / 100) * reference;
+    }
+    return parseFloat(text) || 0;
+}
+
+/**
+ * Folds the individual `translate`, `rotate` and `scale` properties into the matrix.
+ *
+ * These are separate CSS properties from `transform`, and an element using them
+ * reports `transform: none` — so reading only `transform` sees identity and the
+ * library believes an element sits at the origin when it visibly does not. The first
+ * write would then place it somewhere else entirely.
+ *
+ * Per spec the composition order is translate, rotate, scale, and finally transform.
+ *
+ * Only the planar cases are honoured. A 3D rotation axis or a z-translation cannot be
+ * represented by this library's 2D affine model, and silently flattening it would move
+ * the element; those are left to `transform`'s own 3D handling, which fromElement
+ * already returns unmodified.
+ */
+function composeIndividualTransforms(element, style, transform) {
+    const translate = style.translate;
+    const rotate = style.rotate;
+    const scale = style.scale;
+
+    const hasTranslate = translate && translate !== 'none';
+    const hasRotate = rotate && rotate !== 'none';
+    const hasScale = scale && scale !== 'none';
+
+    if (!hasTranslate && !hasRotate && !hasScale) {
+        return transform;
     }
 
-    /**
-     * Returns number of rows of matrix.
-     * 
-     * @readonly
-     * 
-     * @memberOf Matrix
-     */
-    get rows() {
-        return this._rows;
-    }
+    let matrix = new DOMMatrix();
 
-    /**
-     * Returns number of columns of matrix.
-     * 
-     * @readonly
-     * 
-     * @memberOf Matrix
-     */
-    get columns() {
-        return this._columns;
-    }
-
-    get a() {
-        return this.matrix[0][0];
-    }
-
-    get b() {
-        return this.matrix[1][0];
-    }
-
-    get c() {
-        return this.matrix[0][1];
-    }
-
-    get d() {
-        return this.matrix[1][1];
-    }
-
-    get tx() {
-        return this.matrix[0][2];
-    }
-
-    get ty() {
-        return this.matrix[1][2];
-    }
-
-    get angle() {
-        const rad = Math.atan2(this.b, this.a);
-        return (rad * 180) / Math.PI;
-    }
-
-    get scaleX() {
-        return this.a;
-    }
-
-    get scaleY() {
-        return this.d;
-    }
-
-    /**
-     * Translates the matrix by tx and ty.
-     * 
-     * @param {Number} tx The translation value in x.
-     * @param {Number} ty The translation value in y.
-     * 
-     * @memberOf Matrix
-     */
-    translate(tx, ty, truncate = true) {
-        const M = this.multiply(new Matrix([
-            [1, 0, tx],
-            [0, 1, ty],
-            [0, 0, 1],
-        ]), truncate).matrix;
-
-        this.matrix = M;
-    }
-
-    /**
-     * Rotates the matrix by angle. The rotation value has to be in degrees.
-     * 
-     * @param {Number} angle The rotation value in degrees.
-     * 
-     * @memberOf Matrix
-     */
-    rotate(angle, truncate = true) {
-        const rad = angle * (Math.PI / 180);
-        const costheta = Math.cos(rad);
-        const sintheta = Math.sin(rad);
-
-        const M = this.multiply(new Matrix([
-            [costheta, -sintheta, 0],
-            [sintheta, costheta, 0],
-            [0, 0, 1],
-        ]), truncate).matrix;
-
-        this.matrix = M;
-    }
-
-    /**
-     * Scales the matrix by sx and sy.
-     * 
-     * @param {Number} sx The scale value in x.
-     * @param {Number} sy The scale value in y.
-     * 
-     * @memberOf Matrix
-     */
-    scale(sx, sy, truncate = true) {
-        const M = this.multiply(new Matrix([
-            [sx, 0, 0],
-            [0, sy, 0],
-            [0, 0, 1],
-        ]), truncate).matrix;
-
-        this.matrix = M;
-    }
-
-    /**
-     * Skwes the matrix in degX and degY.
-     * 
-     * @param {Number} degX The skew value in x in degrees.
-     * @param {Number} degY The skew value in y in degrees.
-     * 
-     * @memberOf Matrix
-     */
-    skew(degX, degY, truncate = true) {
-        const radX = degX * (Math.PI / 180);
-        const radY = degY * (Math.PI / 180);
-        const x = Math.tan(radX);
-        const y = Math.tan(radY);
-
-        const M = this.multiply(new Matrix([
-            [1, x, 0],
-            [y, 1, 0],
-            [0, 0, 1],
-        ]), truncate).matrix;
-
-        this.matrix = M;
-    }
-
-    /**
-     * Multiplies a given matrix with this matrix and returns the result as new matrix instance. In order
-     * to perform the matrix multiplication, rows of matrix M1 need to match columns of matrix M2 as well
-     * as columns of matrix M1 need to match rows of matrix M2.
-     * 
-     * @param {any} M The matrix used to multiply with this matrix.
-     * @returns The multipied matrix.
-     * 
-     * @memberOf Matrix
-     */
-    multiply(M, truncate = true) {
-
-        if (this.rows !== M.columns || this.columns !== M.rows) {
-            throw new Error(`cannot multiply because matrix dimensions do not match (n*m !== m*n)`);
+    if (hasTranslate) {
+        const parts = translate.split(/\s+/);
+        // A z-component is not representable here; ignore the property rather than
+        // flatten it, so `transform` still governs and nothing silently moves.
+        if (parts.length < 3) {
+            matrix = matrix.multiply(new DOMMatrix([
+                1, 0, 0, 1,
+                toPixels(parts[0], element.offsetWidth || 0),
+                parts.length > 1 ? toPixels(parts[1], element.offsetHeight || 0) : 0
+            ]));
         }
+    }
 
-        const m = [];
-        const m1 = this.matrix;
-        const m2 = M.matrix;
-        for (let i = 0; i < m1.length; i++) {
-            m[i] = [];
-            for (let j = 0; j < m2[0].length; j++) {
-                let sum = 0;
-                for (let k = 0; k < m1[0].length; k++) {
-                    sum += m1[i][k] * m2[k][j];
-                }
-                // m[i][j] = sum;
-                m[i][j] = truncate ? parseFloat(sum.toFixed(3)) : sum;
+    if (hasRotate) {
+        const parts = rotate.split(/\s+/);
+        // `rotate: x 45deg` and friends name a 3D axis; only the bare angle and an
+        // explicit z-axis rotation are planar.
+        const planar = parts.length === 1 ||
+            (parts.length === 2 && parts[0] === 'z') ||
+            (parts.length === 4 && parts[0] === '0' && parts[1] === '0');
+
+        if (planar) {
+            const degrees = toDegrees(parts[parts.length - 1]);
+            const radians = degrees * DEG_TO_RAD;
+            const cos = Math.cos(radians);
+            const sin = Math.sin(radians);
+            matrix = matrix.multiply(new DOMMatrix([cos, sin, -sin, cos, 0, 0]));
+        }
+    }
+
+    if (hasScale) {
+        const parts = scale.split(/\s+/);
+        if (parts.length < 3) {
+            const sx = parseFloat(parts[0]);
+            const sy = parts.length > 1 ? parseFloat(parts[1]) : sx;
+            matrix = matrix.multiply(new DOMMatrix([sx, 0, 0, sy, 0, 0]));
+        }
+    }
+
+    return matrix.multiply(transform);
+}
+
+/**
+ * Serializes a matrix as a CSS transform value.
+ *
+ * @param {DOMMatrix} matrix The matrix to serialize.
+ * @returns {string} A CSS transform value, or "none" for identity.
+ */
+export function toCss(matrix) {
+    // DOMMatrix.toString() emits "matrix(1, 0, 0, 1, 0, 0)" for identity; CSS wants
+    // "none" so the property can be dropped entirely.
+    return matrix.isIdentity ? 'none' : matrix.toString();
+}
+
+/**
+ * Compares two matrices elementwise within a tolerance.
+ *
+ * Deliberately not an exact comparison -- these are floats produced by trig.
+ *
+ * @param {DOMMatrix} a First matrix.
+ * @param {DOMMatrix} b Second matrix.
+ * @param {Number} epsilon Maximum permitted difference per element.
+ * @returns {Boolean} True when every element matches within epsilon.
+ */
+export function equals(a, b, epsilon = EPSILON) {
+    // The tolerance is RELATIVE, and split between the linear part and the translation
+    // because they carry different units: a-d are dimensionless, e/f are pixels.
+    //
+    // A single absolute epsilon fails at both ends. Too loose when zoomed out: it
+    // called A and 1.5*A equal for any scale below 1e-9, i.e. it could not distinguish
+    // matrices differing by 50%. Too tight when panned far out: at a translation of
+    // 1e6 px, no round-trip could ever be confirmed equal.
+    const linearScale = Math.max(
+        Math.hypot(a.a, a.b), Math.hypot(a.c, a.d),
+        Math.hypot(b.a, b.b), Math.hypot(b.c, b.d),
+        Number.MIN_VALUE
+    );
+
+    const translationScale = Math.max(
+        Math.abs(a.e), Math.abs(a.f), Math.abs(b.e), Math.abs(b.f),
+        linearScale
+    );
+
+    const linearTolerance = epsilon * linearScale;
+    const translationTolerance = epsilon * translationScale;
+
+    if (Math.abs(a.a - b.a) > linearTolerance) return false;
+    if (Math.abs(a.b - b.b) > linearTolerance) return false;
+    if (Math.abs(a.c - b.c) > linearTolerance) return false;
+    if (Math.abs(a.d - b.d) > linearTolerance) return false;
+    if (Math.abs(a.e - b.e) > translationTolerance) return false;
+    if (Math.abs(a.f - b.f) > translationTolerance) return false;
+
+    // 2D matrices are equal at this point; a 3D one still needs its z terms compared.
+    if (!a.is2D || !b.is2D) {
+        const av = a.toFloat64Array();
+        const bv = b.toFloat64Array();
+
+        for (let i = 0; i < av.length; i++) {
+            if (Math.abs(av[i] - bv[i]) > translationTolerance) {
+                return false;
             }
         }
-
-        return new Matrix(m);
     }
 
-    /**
-     * Multiplies this matrix by the given matrix and replaces this matrix by the resulting matrix.
-     * 
-     * @param {any} The matrix used to multiply with this matrix.
-     * 
-     * @memberOf Matrix
-     */
-    multiplyBy(M) {
-        // const m = this.multiply(M).matrix;
-        const m = M.multiply(this).matrix;
-        this.matrix = m;
+    return true;
+}
+
+/**
+ * Reports whether a 2D matrix can be inverted.
+ *
+ * DOMMatrix.invert() does not throw on a singular matrix -- it sets every component
+ * to NaN and is2D to false, which then silently poisons every later multiplication.
+ * Callers should check this first. A near-zero determinant is reachable in practice
+ * by pinching an element down to nothing.
+ *
+ * @param {DOMMatrix} matrix The matrix to test.
+ * @returns {Boolean} True when the matrix is safely invertible.
+ */
+export function isInvertible(matrix) {
+    // A 3D matrix cannot be judged from the 2D sub-matrix: scale3d(1,1,0) has a 2D
+    // determinant of 1 yet inverts to all-NaN. Reject it outright — nothing in this
+    // library composes 3D matrices.
+    if (!matrix.is2D) {
+        return false;
     }
 
-    /**
-     * Creates a copy of the matrix.
-     * 
-     * @returns The copy of this matrix.
-     * 
-     * @memberOf Matrix
-     */
-    copy() {
-        const m = this.matrix;
-        const copyM = JSON.parse(JSON.stringify(m));
-        return new Matrix(copyM);
+    const { a, b, c, d, e, f } = matrix;
+
+    // Checked without building an array: this runs on every Transform.unapply, so a
+    // gesture frame hits it 7K-3 times.
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !Number.isFinite(c) ||
+        !Number.isFinite(d) || !Number.isFinite(e) || !Number.isFinite(f)) {
+        return false;
     }
 
-    /**
-     * Returns the inverse matrix of this matrix.
-     * 
-     * http://blog.acipo.com/matrix-inversion-in-javascript/
-     * 
-     * @readonly
-     * 
-     * @memberOf Matrix
-     */
-    get inverse() {
-        // I use Guassian Elimination to calculate the inverse:
-        // (1) 'augment' the matrix (left) by the identity (on the right)
-        // (2) Turn the matrix on the left into the identity by elemetry row ops
-        // (3) The matrix on the right is the inverse (was the identity matrix)
-        // There are 3 elemtary row ops: (I combine b and c in my code)
-        // (a) Swap 2 rows
-        // (b) Multiply a row by a scalar
-        // (c) Add 2 rows
+    const determinant = a * d - b * c;
 
-        const M = this.matrix;
+    // The determinant is an AREA, so an absolute epsilon is not scale-invariant: a
+    // uniform scale of 3e-5 has determinant 9e-10 and would be rejected as singular
+    // even though it inverts perfectly well. That made a deeply zoomed-out canvas
+    // throw on every gesture, permanently. Compare against the matrix's own magnitude
+    // instead, which is a relative test and independent of units.
+    const magnitude = Math.max(Math.hypot(a, b), Math.hypot(c, d));
 
-        //if the matrix isn't square: exit (error)
-        if (M.length !== M[0].length) {
-            throw new Error(`matrix is not squared`);
-        }
-
-        //create the identity matrix (I), and a copy (C) of the original
-        var i = 0,
-            ii = 0,
-            j = 0,
-            dim = M.length,
-            e = 0;
-            // t = 0;
-        var I = [],
-            C = [];
-        for (i = 0; i < dim; i += 1) {
-            // Create the row
-            I[I.length] = [];
-            C[C.length] = [];
-            for (j = 0; j < dim; j += 1) {
-
-                //if we're on the diagonal, put a 1 (for identity)
-                if (i == j) {
-                    I[i][j] = 1;
-                } else {
-                    I[i][j] = 0;
-                }
-
-                // Also, make the copy of the original
-                C[i][j] = M[i][j];
-            }
-        }
-
-        // Perform elementary row operations
-        for (i = 0; i < dim; i += 1) {
-            // get the element e on the diagonal
-            e = C[i][i];
-
-            // if we have a 0 on the diagonal (we'll need to swap with a lower row)
-            if (e == 0) {
-                //look through every row below the i'th row
-                for (ii = i + 1; ii < dim; ii += 1) {
-                    //if the ii'th row has a non-0 in the i'th col
-                    if (C[ii][i] != 0) {
-                        //it would make the diagonal have a non-0 so swap it
-                        for (j = 0; j < dim; j++) {
-                            e = C[i][j]; //temp store i'th row
-                            C[i][j] = C[ii][j]; //replace i'th row by ii'th
-                            C[ii][j] = e; //repace ii'th by temp
-                            e = I[i][j]; //temp store i'th row
-                            I[i][j] = I[ii][j]; //replace i'th row by ii'th
-                            I[ii][j] = e; //repace ii'th by temp
-                        }
-                        //don't bother checking other rows since we've swapped
-                        break;
-                    }
-                }
-                //get the new diagonal
-                e = C[i][i];
-                //if it's still 0, not invertable (error)
-                if (e == 0) {
-                    throw new Error(`matrix is not invertable`);
-                }
-            }
-
-            // Scale this row down by e (so we have a 1 on the diagonal)
-            for (j = 0; j < dim; j++) {
-                C[i][j] = C[i][j] / e; //apply to original matrix
-                I[i][j] = I[i][j] / e; //apply to identity
-            }
-
-            // Subtract this row (scaled appropriately for each row) from ALL of
-            // the other rows so that there will be 0's in this column in the
-            // rows above and below this one
-            for (ii = 0; ii < dim; ii++) {
-                // Only apply to other rows (we want a 1 on the diagonal)
-                if (ii == i) {
-                    continue;
-                }
-
-                // We want to change this element to 0
-                e = C[ii][i];
-
-                // Subtract (the row above(or below) scaled by e) from (the
-                // current row) but start at the i'th column and assume all the
-                // stuff left of diagonal is 0 (which it should be if we made this
-                // algorithm correctly)
-                for (j = 0; j < dim; j++) {
-                    C[ii][j] -= e * C[i][j]; //apply to original matrix
-                    I[ii][j] -= e * I[i][j]; //apply to identity
-                }
-            }
-        }
-
-        //we've done all operations, C should be the identity
-        //matrix I should be the inverse:
-        return new Matrix(I);
+    if (magnitude === 0) {
+        return false;
     }
 
-    toJSON() {
-        return JSON.stringify(this.matrix);
-    }
+    return Math.abs(determinant) > EPSILON * magnitude * magnitude;
+}
 
-    static fromJSON(json) {
-        const matrix = JSON.parse(json);
-        return new Matrix(matrix);
-    }
+/**
+ * Extracts the rotation of a matrix, in degrees.
+ *
+ * @param {DOMMatrix} matrix The matrix to decompose.
+ * @returns {Number} The rotation in degrees.
+ */
+export function rotationOf(matrix) {
+    return (Math.atan2(matrix.b, matrix.a) * 180) / Math.PI;
+}
 
-    /**
-     * Converts the matrix to a CSS matrix transform. It respects whether the matrix should be a
-     * CSS matrix() or CSS matrix3d().
-     * 
-     * @returns The CSS transform.
-     * 
-     * @memberOf Matrix
-     */
-    toCss(fixed = true) {
+/**
+ * Decomposes a 2D affine matrix into translation, rotation, scale and shear.
+ *
+ * This is a QR-style decomposition satisfying
+ *
+ *     M = T(tx, ty) * R(rotation) * S(scaleX, scaleY) * K(skewX)
+ *
+ * where K is the shear [[1, skewX], [0, 1]]. Two properties matter:
+ *
+ * - `scaleY` is derived from the determinant and is therefore SIGNED, so
+ *   reflections survive the round-trip. (Taking the column norm, as this library
+ *   used to, forces scale non-negative and turns a mirror into a rotation.)
+ * - `skewX` captures shear explicitly. Without it, shear is silently folded into
+ *   scaleY and the matrix cannot be reconstructed.
+ *
+ * Recomposing in any other order -- notably T*S*R, which is what this library used
+ * to do -- only agrees with the original when the scale is uniform and there is no
+ * shear.
+ *
+ * @param {DOMMatrix} matrix The matrix to decompose.
+ * @returns {Object} {translateX, translateY, rotation, scaleX, scaleY, skewX},
+ * rotation in degrees.
+ */
+export function decompose(matrix) {
+    const { a, b, c, d, e, f } = matrix;
 
-        const M = this.matrix;
+    const scaleX = Math.hypot(a, b);
+    const determinant = a * d - b * c;
 
-        const getFixedValue = (row, column) => {
-            if (fixed) {
-                return parseFloat(M[row][column].toFixed(3));
-            }
-            return M[row][column];
+    // A degenerate matrix has no unique decomposition.
+    //
+    // Returning zeros here was worse than it looks: matrix(1,2,2,4,50,60) is rank-1 —
+    // it still renders, as a line — and has scaleX 2.24, but zero determinant. Zeroing
+    // the scale recomposed to matrix(0,0,0,0,...), which is valid CSS, so the element
+    // silently vanished and could never be recovered (every later pinch multiplied by
+    // zero). Preserve what IS well defined — translation, rotation and scaleX all are —
+    // and only neutralize the parts that genuinely are not.
+    if (scaleX === 0) {
+        return {
+            translateX: e,
+            translateY: f,
+            rotation: 0,
+            scaleX: 1,
+            scaleY: 1,
+            skewX: 0
         };
-
-        if (this.rows === 3 && this.columns === 3) {
-            if (this.equals(Matrix.identity(3))) {
-                return "none";
-            }
-
-            const a = getFixedValue(0, 0);
-            const b = getFixedValue(1, 0);
-            const c = getFixedValue(0, 1);
-            const d = getFixedValue(1, 1);
-            const tx = getFixedValue(0, 2);
-            const ty = getFixedValue(1, 2);
-
-            return `matrix(${a}, ${b}, ${c}, ${d}, ${tx}, ${ty})`;
-        }
-
-        if (this.equals(Matrix.identity(4))) {
-            return "none";
-        }
-
-        const a1 = getFixedValue(0, 0);
-        const b1 = getFixedValue(1, 0);
-        const c1 = getFixedValue(2, 0);
-        const d1 = getFixedValue(3, 0);
-        const a2 = getFixedValue(0, 1);
-        const b2 = getFixedValue(1, 1);
-        const c2 = getFixedValue(2, 1);
-        const d2 = getFixedValue(3, 1);
-        const a3 = getFixedValue(0, 2);
-        const b3 = getFixedValue(1, 2);
-        const c3 = getFixedValue(2, 2);
-        const d3 = getFixedValue(3, 2);
-        const a4 = getFixedValue(0, 3);
-        const b4 = getFixedValue(1, 3);
-        const c4 = getFixedValue(2, 3);
-        const d4 = getFixedValue(3, 3);
-
-        return `matrix3d(${a1}, ${b1}, ${c1}, ${d1}, ${a2}, ${b2}, ${c2}, ${d2}, ${a3}, ${b3}, ${c3}, ${d3}, ${a4}, ${b4}, ${c4}, ${d4})`;
     }
 
-    /**
-     * Returns true if matrix M equals to this matrix.
-     * 
-     * @param {any} M A matrix to compare to.
-     * @returns True if this matrix and matrix M are equal.
-     * 
-     * @memberOf Matrix
-     */
-    equals(M) {
-        return Matrix.equals(this, M);
+    if (determinant === 0) {
+        return {
+            translateX: e,
+            translateY: f,
+            rotation: (Math.atan2(b, a) * 180) / Math.PI,
+            scaleX,
+            // The matrix collapses one axis. Keeping scaleY at zero would reproduce it
+            // faithfully but leave the element unrecoverable, so fall back to a
+            // degenerate-but-usable unit scale on that axis.
+            scaleY: 1,
+            skewX: 0
+        };
     }
 
-    /**
-     * Returns true if both matrix have the same matrix values, false otherwise.
-     * 
-     * @static
-     * @param {any} M1 Matrix 1.
-     * @param {any} M2 Matrix 2.
-     * @returns True if matrix M1 and M2 are equal.
-     * 
-     * @memberOf Matrix
-     */
-    static equals(M1, M2) {
-        return JSON.stringify(M1.matrix) === JSON.stringify(M2.matrix);
-    }
-
-    /**
-     * Creates an n x n identity matrix.
-     * 
-     * @static
-     * @param {any} n The number of rows and columns to create this n x n identity matrix.
-     * @returns The identity matrix.
-     * 
-     * @memberOf Matrix
-     */
-    static identity(n) {
-
-        let m = [];
-        for (let row = 0; row < n; row++) {
-            let mRow = m[row] = [];
-
-            for (let col = 0; col < n; col++) {
-                mRow[col] = col === row ? 1 : 0;
-            }
-        }
-
-        return new Matrix(m);
-    }
-
-    /**
-     * Creates a matrix from a DOM element (e.g., a HTMLElement or a SVGElement).
-     * 
-     * @static
-     * @param {any} element A DOM element from which the matrix is created from.
-     * @returns The matrix.
-     * 
-     * @memberOf Matrix
-     */
-    static from(element) {
-
-        let rawTransform = "none";
-
-        if (element instanceof SVGElement) {
-            rawTransform = element.getAttribute("transform");
-
-            // SAFARI does not return a proper transform with window.getComputedStyle for SVGElement.
-            // TODO This is a nasty workaround.
-            if (!rawTransform || rawTransform === "") {
-                rawTransform = element.style.transform;
-            }
-        } else if (element.nodeType === 1) {
-            rawTransform = window.getComputedStyle(element).transform;
-        }
-
-        if (rawTransform === "" || rawTransform === "none") {
-            return Matrix.identity(3);
-        } else {
-            const regEx = /([-+]?[\d\.]+)/g;
-
-            // console.log('rawTransform %o', rawTransform);
-
-            if (rawTransform.indexOf("matrix3d") > -1) {
-                // throw new Error(`matrix3d transformation not yet supported`);
-
-                // https://developer.mozilla.org/en-US/docs/Web/CSS/transform-function/matrix3d
-                const a1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d1 = parseFloat(regEx.exec(rawTransform)[0]);
-                const a2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d2 = parseFloat(regEx.exec(rawTransform)[0]);
-                const a3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d3 = parseFloat(regEx.exec(rawTransform)[0]);
-                const a4 = parseFloat(regEx.exec(rawTransform)[0]);
-                const b4 = parseFloat(regEx.exec(rawTransform)[0]);
-                const c4 = parseFloat(regEx.exec(rawTransform)[0]);
-                const d4 = parseFloat(regEx.exec(rawTransform)[0]);
-
-                return new Matrix([
-                    [a1, a2, a3, a4],
-                    [b1, b2, b3, b4],
-                    [c1, c2, c3, c4],
-                    [d1, d2, d3, d4]
-                ]);
-            } else {
-
-                // https://developer.mozilla.org/en-US/docs/Web/CSS/transform-function/matrix
-                const a = parseFloat(regEx.exec(rawTransform)[0]);
-                const b = parseFloat(regEx.exec(rawTransform)[0]);
-                const c = parseFloat(regEx.exec(rawTransform)[0]);
-                const d = parseFloat(regEx.exec(rawTransform)[0]);
-                const tx = parseFloat(regEx.exec(rawTransform)[0]);
-                const ty = parseFloat(regEx.exec(rawTransform)[0]);
-
-                return new Matrix([
-                    [a, c, tx],
-                    [b, d, ty],
-                    [0, 0, 1]
-                ]);
-            }
-        }
-    }
-
-    /**
-     * Returns the matrix in a human readable format. 
-     * 
-     * @returns The matrix in string format.
-     * 
-     * @memberOf Matrix
-     */
-    toString() {
-        return `Matrix [rows=${this.rows},columns=${this.columns},matrix=${JSON.stringify(this.matrix)}]`;
-    }
+    // Writing M = R * S * K and expanding gives a = cos*sx, b = sin*sx,
+    // c = cos*sx*k - sin*sy, d = sin*sx*k + cos*sy. From those:
+    //   a*d - b*c = sx*sy      -> scaleY
+    //   a*c + b*d = sx^2 * k   -> skewX  (note: sx^2, not the determinant)
+    return {
+        translateX: e,
+        translateY: f,
+        rotation: (Math.atan2(b, a) * 180) / Math.PI,
+        scaleX,
+        scaleY: determinant / scaleX,
+        skewX: (a * c + b * d) / (scaleX * scaleX)
+    };
 }

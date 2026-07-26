@@ -1,0 +1,124 @@
+/* Cluster B — pages 06 (Sticker Workshop), 07 (DOM Focus Atlas), 08 (Canvas
+   Focus Atlas). Kept out of pages.css so concurrent page builds never collide;
+   every class is prefixed with its page slug (stk-, dfa-, cfa-). */
+
+/* ---- 06 Sticker Workshop -------------------------------------------------- */
+
+.stk-card {
+    position: absolute; left: 0; top: 0;
+    user-select: none; -webkit-user-select: none;
+    width: 124px; box-sizing: border-box;
+    padding: 10px 10px 8px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-top: 3px solid var(--cm-yellow);
+    border-radius: 4px;
+    cursor: grab;
+}
+.stk-card svg { display: block; margin: 0 auto; overflow: visible; }
+.stk-card b {
+    display: block; margin-top: 5px; text-align: center;
+    font-family: var(--cm-mono); font-size: 9.5px; font-weight: 500;
+    letter-spacing: 0.1em; color: var(--color-text-tertiary);
+}
+.stk-card[data-selected='true'] { border-color: var(--cm-yellow); }
+
+/* Selection chrome lives on the stage layer, not inside the sticker: the outline
+   and handles are instruments, positioned every frame from fromLocalToGlobal. */
+.stk-chrome {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    overflow: visible; pointer-events: none; z-index: 5;
+}
+.stk-outline { fill: none; stroke: var(--cm-yellow); stroke-width: 1; stroke-dasharray: 4 3; }
+.stk-stem { stroke: var(--cm-yellow); stroke-width: 1; }
+
+.stk-handle {
+    position: absolute; left: 0; top: 0; z-index: 6;
+    width: 13px; height: 13px; margin: -7px 0 0 -7px;
+    box-sizing: border-box;
+    background: var(--cm-panel);
+    border: 1.5px solid var(--cm-yellow);
+    border-radius: 2px;
+    cursor: nwse-resize; touch-action: none;
+}
+.stk-handle.stk-rot { border-radius: 50%; cursor: grab; }
+.stk-hidden { display: none; }
+
+/* ---- 07 DOM Focus Atlas ---------------------------------------------------- */
+
+/* user-select: none because double-click means "frame this", not "select text". */
+.dfa-camera {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    user-select: none; -webkit-user-select: none;
+}
+
+/* A huge transparent input plane INSIDE the camera, so pressing anywhere on the
+   stage reaches the camera transformer for pan/zoom at any zoom level, while the
+   camera element itself keeps a zero layout offset (frameTarget's goal pose
+   assumes the camera translate maps world origin to stage coordinates 1:1). */
+.dfa-plane {
+    position: absolute; left: -24000px; top: -24000px;
+    width: 48000px; height: 48000px;
+}
+
+.dfa-region {
+    position: absolute; left: 0; top: 0; box-sizing: border-box;
+    background: color-mix(in srgb, var(--cm-panel) 74%, transparent);
+    border-radius: 4px;
+    cursor: grab;
+}
+/* The hairline is an ::after overlay, NOT a border: a border on this element
+   would shift its absolutely positioned children's containing block by 1px,
+   which offsetLeft (measured from the padding edge) cannot see — so every
+   nested conversion, and the framing, would land 1px off per level. */
+.dfa-region::after {
+    content: ''; position: absolute; inset: 0;
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 4px;
+    pointer-events: none;
+}
+.dfa-region[data-focus='true']::after { border-color: var(--cm-coral); }
+.dfa-region > header {
+    display: flex; gap: 8px; align-items: baseline;
+    padding: 8px 11px 7px;
+    border-bottom: 1px solid var(--cm-rule);
+}
+.dfa-region > header b {
+    font-family: var(--cm-mono); font-size: 10px; font-weight: 500;
+    letter-spacing: 0.1em; color: var(--cm-coral);
+}
+.dfa-region > header span {
+    font-family: var(--cm-mono); font-size: 9px;
+    color: var(--color-text-tertiary);
+}
+
+.dfa-spec {
+    position: absolute; left: 0; top: 0;
+    width: 122px; box-sizing: border-box;
+    padding: 9px 8px 7px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 3px;
+    cursor: grab;
+}
+.dfa-spec svg { display: block; margin: 0 auto; overflow: visible; }
+.dfa-spec b {
+    display: block; margin-top: 5px; text-align: center;
+    font-family: var(--cm-mono); font-size: 9px; font-weight: 500;
+    letter-spacing: 0.08em; color: var(--color-text-secondary);
+}
+.dfa-spec[data-focus='true'] { border-color: var(--cm-coral); }
+
+.dfa-jump { display: flex; flex-direction: column; gap: 4px; }
+.dfa-jump .cm-btn { text-align: left; }
+
+/* ---- 08 Canvas Focus Atlas ------------------------------------------------- */
+
+.cfa-canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+
+/* The camera transformer binds to this overlay; its callback returns false so
+   the matrix drives the canvas instead of CSS, and the overlay never moves. */
+.cfa-overlay {
+    position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+    cursor: grab; touch-action: none;
+}

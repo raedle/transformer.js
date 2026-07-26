@@ -1,54 +1,90 @@
 {
   "name": "transformer.js",
-  "version": "1.0.0",
-  "description": "A JavaScript library for 3d transformations",
-  "main": "dist/transformer.js",
-  "module": "src/index.js",
+  "version": "2.0.0",
+  "description": "A dependency-free JavaScript library for 2D affine transformations (pan, pinch, rotate) of HTML and SVG elements in nested hierarchies",
+  "main": "dist/transformer.umd.js",
+  "module": "dist/transformer.mjs",
+  "exports": {
+    ".": {
+      "import": "./dist/transformer.mjs",
+      "require": "./dist/transformer.umd.js"
+    },
+    "./package.json": "./package.json",
+    "./react": {
+      "import": "./dist/react.mjs"
+    }
+  },
+  "sideEffects": false,
+  "files": [
+    "dist/transformer.mjs",
+    "dist/transformer.umd.js",
+    "dist/react.mjs",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "watch": "webpack --progress --watch",
-    "start": "webpack-dev-server --config webpack.examples.js --open",
-    "build": "webpack",
-    "build:lib": "webpack --config webpack.lib.js",
-    "build:lib.min": "webpack --config webpack.lib.min.js",
-    "build:examples": "webpack --config webpack.examples.js",
-    "deploy": "webpack && gh-pages -d dist"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "eslint src/ site/ test/ *.mjs",
+    "start": "vite",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "prepack": "npm run build:lib",
+    "build": "npm run clean && npm run build:site && npm run build:lib",
+    "build:lib": "vite build --config vite.lib.config.mjs && vite build --config vite.react.config.mjs",
+    "build:site": "vite build",
+    "deploy": "npm run build && gh-pages -d dist",
+    "build:theme": "astryx theme build site/theme.js",
+    "bench": "npm run build:lib --silent && node bench/run.mjs"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/raedle/transformer.js.git"
   },
   "keywords": [
-    "3d",
-    "transformation"
+    "transform",
+    "affine",
+    "matrix",
+    "pan",
+    "pinch",
+    "zoom",
+    "rotate",
+    "gesture",
+    "pointer-events",
+    "dommatrix"
   ],
   "author": "Roman Radle",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/raedle/transformer.js/issues"
   },
   "homepage": "https://github.com/raedle/transformer.js#readme",
   "devDependencies": {
-    "@babel/core": "^7.0.0-beta.32",
-    "@babel/preset-env": "^7.0.0-beta.32",
-    "babel-loader": "^8.0.0-beta.0",
-    "clean-webpack-plugin": "^0.1.17",
-    "css-loader": "^0.28.7",
-    "eslint": "^4.12.0",
-    "eslint-loader": "^1.9.0",
-    "extract-text-webpack-plugin": "^3.0.2",
-    "file-loader": "^1.1.5",
-    "gh-pages": "^1.1.0",
-    "hammerjs": "^2.0.8",
-    "handlebars": "^4.0.11",
-    "html-webpack-include-assets-plugin": "^1.0.2",
-    "html-webpack-plugin": "^2.30.1",
-    "style-loader": "^0.19.0",
-    "webpack": "^3.8.1",
-    "webpack-dev-server": "^2.9.5",
-    "webpack-merge": "^4.1.1"
+    "@astryxdesign/cli": "^0.1.8",
+    "@astryxdesign/core": "^0.1.8",
+    "@eslint/js": "^10.0.1",
+    "@stylexjs/stylex": "^0.19.0",
+    "@vitejs/plugin-react": "^6.0.4",
+    "@vitest/browser": "^4.1.10",
+    "@vitest/browser-playwright": "^4.1.10",
+    "eslint": "^10.8.0",
+    "gh-pages": "^6.3.0",
+    "globals": "^17.7.0",
+    "highlight.js": "^11.11.1",
+    "playwright": "^1.62.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "vite": "^8.1.5",
+    "vitest": "^4.1.10"
   },
-  "dependencies": {
-    "handlebars-loader": "^1.6.0"
+  "peerDependencies": {
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   }
 }
