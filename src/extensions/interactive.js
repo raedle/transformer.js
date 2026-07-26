@@ -100,10 +100,15 @@ const interactive = (obj, options) => {
                 isValidTarget,
 
                 onStart: (gesture) => {
-                    // A pending wheel commit must not land in the middle of this
-                    // gesture: it resets the render layer, including the pivots latched
-                    // just below, while the start values here stay stale.
-                    flushWheelCommit();
+                    // Fold whatever the render layer holds — a pending wheel increment,
+                    // or the accumulation of the gesture so far when the pointer set
+                    // changes. Re-latching the pivots below against a NON-empty render
+                    // layer would re-pivot everything already accumulated: lifting one
+                    // finger after a 100-degree two-finger rotation jumped the element
+                    // by the pivot shift. After the fold the start values read from a
+                    // fresh layer, and the recognizer's values restart at zero at the
+                    // same instant, so the composite stays continuous.
+                    commitRender();
 
                     // Re-latched on every pointer-set change, not just the first pointer
                     // down: the pivot of a two-finger gesture is not the pivot of a
@@ -155,37 +160,35 @@ const interactive = (obj, options) => {
                 }
             });
 
-            // A wheel gesture has no end event, so commit once it has gone quiet.
+            // The render layer must never accumulate wheel increments. Re-reading the
+            // pivot in local coordinates each notch forms an iteration whose error is
+            // amplified by |2 sin(theta/2)| per step for accumulated render angle
+            // theta — beyond 1 once theta passes 60 degrees, approaching 2 at 180.
+            // Float noise seeds it and doubles every notch: measured, a continuous
+            // alt+wheel rotation was exact at 90 notches and 2.7e12 px adrift by 180.
+            // Committing BEFORE each increment keeps every step a ~1-degree rotation
+            // of a fresh layer (amplification 0.017, unconditionally stable), and the
+            // commit itself is the exact idempotent decompose. It also makes switching
+            // between zoom and rotate mid-stream exact, since neither mode ever meets
+            // the other's accumulation.
             const WHEEL_COMMIT_DELAY = 150;
             let wheelCommitTimer = null;
-            let wheelPivot = null;
 
-            /**
-             * Commits any pending wheel change immediately.
-             *
-             * Called before a pointer gesture starts and before the wheel pivot moves.
-             * Left to its own timer, it would otherwise fire mid-gesture and reset the
-             * render layer -- including the pivots just latched in onStart -- while the
-             * consumer still held stale start values.
-             */
-            const flushWheelCommit = () => {
-                if (wheelCommitTimer === null) {
-                    return;
+            const commitRender = () => {
+                if (wheelCommitTimer !== null) {
+                    clearTimeout(wheelCommitTimer);
+                    wheelCommitTimer = null;
                 }
-
-                clearTimeout(wheelCommitTimer);
-                wheelCommitTimer = null;
-                wheelPivot = null;
                 transformer.complete();
             };
 
+            // The trailing timer folds the LAST increment once the wheel goes quiet.
             const scheduleWheelCommit = () => {
                 if (wheelCommitTimer !== null) {
                     clearTimeout(wheelCommitTimer);
                 }
                 wheelCommitTimer = setTimeout(() => {
                     wheelCommitTimer = null;
-                    wheelPivot = null;
                     transformer.complete();
                 }, WHEEL_COMMIT_DELAY);
             };
@@ -211,19 +214,9 @@ const interactive = (obj, options) => {
                 event.preventDefault();
                 event.stopPropagation();
 
-                // The render layer holds ONE scale conjugated by ONE centre point, so
-                // moving that centre re-pivots the whole accumulated scale rather than
-                // just the new increment. After 20 notches at one point, a single 0.02%
-                // notch at a new point moved the element 211px. Commit first, which
-                // folds the accumulated scale in at the OLD pivot and resets the render
-                // layer to identity, so the new pivot only governs what follows.
-                const nextPivot = `${event.clientX},${event.clientY}`;
-
-                if (wheelPivot !== null && wheelPivot !== nextPivot) {
-                    flushWheelCommit();
-                }
-
-                wheelPivot = nextPivot;
+                // Fold everything accumulated so far, then apply this notch as a single
+                // increment on a fresh render layer — see the stability note above.
+                commitRender();
 
                 // Manipulation factor.
                 const manipulationFactor = Math.exp(normalizeWheel(event) * 0.02);
@@ -233,9 +226,7 @@ const interactive = (obj, options) => {
                 if (event.altKey) {
                     if (!options.rotate) return;
 
-                    const deltaAngle = -(manipulationFactor - 1) * 50;
-
-                    rotateTransform.set((rotateTransform.angle - deltaAngle) % 360);
+                    rotateTransform.set((manipulationFactor - 1) * 50);
                     rotateTransform.centerPoint.x = pivot.x;
                     rotateTransform.centerPoint.y = pivot.y;
                     transformer.reapplyTransforms();
@@ -246,9 +237,7 @@ const interactive = (obj, options) => {
 
                 if (!options.pinch) return;
 
-                const newScale = scaleTransform.x * manipulationFactor;
-
-                scaleTransform.set(newScale, newScale);
+                scaleTransform.set(manipulationFactor, manipulationFactor);
                 scaleTransform.centerPoint.x = pivot.x;
                 scaleTransform.centerPoint.y = pivot.y;
                 transformer.reapplyTransforms();

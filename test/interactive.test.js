@@ -56,7 +56,9 @@ describe('interactive', () => {
         pointer(node, 'pointermove', 1, 160, 100);
         pointer(node, 'pointermove', 2, 310, 100);
 
-        expect(node.translateTransform.x).toBeCloseTo(60, 3);
+        // Asserted on the COMPOSITE: the pointer-set change folds the render layer
+        // into the committed one, so the ledger moves but the position must not.
+        expect(transformer.elementMatrix.e).toBeCloseTo(60, 3);
 
         transformer.destroy();
     });
@@ -75,9 +77,11 @@ describe('interactive', () => {
         pointer(node, 'pointerdown', 1, 0, 0);
         pointer(node, 'pointermove', 2, 201, 0);
 
-        // Still ~2, not 4.
-        expect(node.scaleTransform.x).toBeGreaterThan(1.9);
-        expect(node.scaleTransform.x).toBeLessThan(2.1);
+        // Still ~2 on the composite, not 4. (The fold at the pointer-set change moves
+        // the accumulation into the committed layer; the render layer restarts fresh.)
+        const composite = Math.hypot(transformer.elementMatrix.a, transformer.elementMatrix.b);
+        expect(composite).toBeGreaterThan(1.9);
+        expect(composite).toBeLessThan(2.1);
 
         transformer.destroy();
     });
@@ -154,6 +158,85 @@ describe('interactive', () => {
         expect(node.translateTransform.x).toBeCloseTo(40, 3);
         expect(window.getComputedStyle(node).transform).toBe('none');
 
+        transformer.destroy();
+    });
+
+    /**
+     * Wheel increments must never accumulate in the render layer. Re-reading the
+     * pivot in local coordinates per notch is an iteration whose error is amplified
+     * by |2 sin(theta/2)| per step — past 1 at 60 degrees of accumulation, near 2 at
+     * 180. Before the commit-per-increment fix, a continuous rotation was exact at
+     * 90 notches and 2.7e12 px adrift by 180: "the object starts to translate".
+     */
+    it('keeps the cursor point welded through a full wheel rotation', async () => {
+        const node = el(null);
+        node.style.width = '120px';
+        node.style.height = '80px';
+        const transformer = await interactive(node);
+
+        const cursor = new DOMPoint(90, 25);
+        const material = transformer.fromGlobalToLocal(cursor);
+
+        for (let i = 0; i < 360; i++) {
+            node.dispatchEvent(new WheelEvent('wheel', {
+                clientX: cursor.x, clientY: cursor.y, deltaY: -120, altKey: true,
+                bubbles: true, cancelable: true
+            }));
+        }
+
+        const now = transformer.fromLocalToGlobal(material);
+        expect(Math.hypot(now.x - cursor.x, now.y - cursor.y)).toBeLessThan(0.1);
+
+        transformer.destroy();
+    });
+
+    it('keeps the cursor point welded when wheel switches from rotate to zoom', async () => {
+        const node = el(null);
+        node.style.width = '120px';
+        node.style.height = '80px';
+        const transformer = await interactive(node);
+
+        const cursor = new DOMPoint(90, 25);
+        const material = transformer.fromGlobalToLocal(cursor);
+        const wheel = (alt) => node.dispatchEvent(new WheelEvent('wheel', {
+            clientX: cursor.x, clientY: cursor.y, deltaY: -120, altKey: alt,
+            bubbles: true, cancelable: true
+        }));
+
+        for (let i = 0; i < 60; i++) wheel(true);   // rotate ~60 degrees
+        for (let i = 0; i < 20; i++) wheel(false);  // then zoom, no alt
+
+        const now = transformer.fromLocalToGlobal(material);
+        expect(Math.hypot(now.x - cursor.x, now.y - cursor.y)).toBeLessThan(0.1);
+
+        transformer.destroy();
+    });
+
+    // Lifting a finger fires onStart, which re-latches the pivots. Against a render
+    // layer still holding a 100-degree rotation, that re-pivoted the whole
+    // accumulation and the element jumped. The fold makes the transition seamless.
+    it('does not jump when a finger lifts after a large rotation', async () => {
+        const node = el(null);
+        node.style.width = '120px';
+        node.style.height = '80px';
+        const transformer = await interactive(node);
+
+        pointer(node, 'pointerdown', 1, 40, 40);
+        pointer(node, 'pointerdown', 2, 140, 40);
+        for (let step = 1; step <= 10; step++) {
+            const a = (step * 10 * Math.PI) / 180;
+            pointer(node, 'pointermove', 2, 40 + Math.cos(a) * 100, 40 + Math.sin(a) * 100);
+        }
+
+        const material = transformer.fromGlobalToLocal(new DOMPoint(60, 60));
+        const before = transformer.fromLocalToGlobal(material);
+
+        pointer(node, 'pointerup', 2, 40, 140);
+
+        const after = transformer.fromLocalToGlobal(material);
+        expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeLessThan(0.1);
+
+        pointer(node, 'pointerup', 1, 40, 40);
         transformer.destroy();
     });
 
