@@ -3,6 +3,7 @@ import Transformer from '../src/transformer.js';
 import { GROUPS, PAGES, byGroup, byRoute, neighbours } from './registry.js';
 import { mountInstruments } from './demos/instruments.js';
 import { highlight, langFor } from './code.jsx';
+import { Logo } from './logo.jsx';
 
 /**
  * Shared chrome. Every page is assembled from these pieces, which is what makes
@@ -78,11 +79,44 @@ function NavGroup({ group, route, open, onToggle }) {
     );
 }
 
+/** The full-screen menu for small viewports: every page, grouped, one tap away. */
+function MobileMenu({ route, onClose }) {
+    useEffect(() => {
+        document.body.style.overflow = 'hidden';
+        return () => { document.body.style.overflow = ''; };
+    }, []);
+
+    return (
+        <div className="cm-mobilemenu" role="dialog" aria-label="Navigation">
+            <a href="#/" data-active={route === ''} className="cm-mm-overview" onClick={onClose}>
+                overview
+            </a>
+            {GROUPS.map((group) => (
+                <div key={group.id} className="cm-mm-group" style={{ '--accent': group.accent }}>
+                    <div className="cm-mm-head">
+                        <span className="cm-swatch" />
+                        {group.label}
+                    </div>
+                    {byGroup(group.id).map((p) => (
+                        <a key={p.route} href={`#/${p.route}`}
+                            data-active={p.route === route} onClick={onClose}>
+                            <span className="n">{p.index}</span>
+                            <span className="t">{p.title}</span>
+                        </a>
+                    ))}
+                </div>
+            ))}
+            <a className="cm-mm-gh" href="https://github.com/raedle/transformer.js">github ↗</a>
+        </div>
+    );
+}
+
 export function Header({ route, mode, onCycleMode }) {
     const [openGroup, setOpenGroup] = useState(null);
+    const [menuOpen, setMenuOpen] = useState(false);
 
     // Any navigation or outside click closes the panel.
-    useEffect(() => { setOpenGroup(null); }, [route]);
+    useEffect(() => { setOpenGroup(null); setMenuOpen(false); }, [route]);
     useEffect(() => {
         if (!openGroup) return undefined;
         const close = (event) => {
@@ -95,6 +129,7 @@ export function Header({ route, mode, onCycleMode }) {
     return (
         <header className="cm-header">
             <a className="cm-brand" href="#/">
+                <Logo />
                 transformer<em>.js</em>
                 <span className="v">v{Transformer.version}</span>
             </a>
@@ -111,7 +146,12 @@ export function Header({ route, mode, onCycleMode }) {
                 <button className="cm-mode" onClick={onCycleMode} title="Cycle colour mode">
                     {mode}
                 </button>
+                <button className="cm-burger" aria-label="Menu" aria-expanded={menuOpen}
+                    onClick={() => setMenuOpen(!menuOpen)}>
+                    {menuOpen ? '✕' : '☰'}
+                </button>
             </div>
+            {menuOpen && <MobileMenu route={route} onClose={() => setMenuOpen(false)} />}
         </header>
     );
 }

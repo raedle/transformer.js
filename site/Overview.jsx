@@ -1,46 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { interact } from '../src/index.js';
+import {
+    RotateTransform, ScaleTransform, TransformGroup, bind, interact,
+    matrix as matrixUtils
+} from '../src/index.js';
 import Transformer from '../src/transformer.js';
-import { Band, Footer, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
+import { Footer, MatrixPlate, ifChanged, useGestureCost, useTicker } from './chrome.jsx';
 import { CodeBox } from './code.jsx';
-import { GROUPS, PAGES, byGroup } from './registry.js';
+import { GROUPS, byGroup } from './registry.js';
 import { boot, el } from './demos/scene.js';
 import { node } from './demos/art.js';
 
-const API = [
-    ['interact(element, options)', 'Promise<Transformer>',
-        'A Transformer plus input handling: pan, pinch, rotate, wheel — mouse, touch and pen.'],
-    ['bind(element, callback, debug)', 'Promise<Transformer>',
-        'Transform state only, no input handling.'],
-    ['new TransformScene()', 'TransformScene',
-        'A managed hierarchy: declared parents, no DOM walks, explicit layout refresh.'],
-    ['scene.interact / scene.add', 'Promise<Transformer>',
-        'The scene-managed equivalents; pass `parent` to nest.'],
-    ['transformer.fromGlobalToLocal(p)', 'DOMPoint',
-        'Client coordinates into this element’s local space, through the whole chain.'],
-    ['transformer.fromLocalToGlobal(p)', 'DOMPoint',
-        'The exact inverse.'],
-    ['transformer.fromGlobalToLocalDelta(p)', 'DOMPoint',
-        'A vector rather than a point: translation cancels by construction.'],
-    ['transformer.localScale / globalScale', 'DOMPoint',
-        'Scale for this element alone, or accumulated down the hierarchy.'],
-    ['transformer.localRotation / globalRotation', 'number', 'The same, in degrees.'],
-    ['transformer.complete()', 'void',
-        'Folds the volatile render layer into the committed transform.'],
-    ['transformer.destroy()', 'void',
-        'Fully reversible: listeners, expandos and imposed styles all removed.'],
-    ['matrix.decompose(m)', 'object',
-        'Splits any matrix into translate, rotate, scale and shear.']
-];
-
-const REACT_API = [
-    ['<Transformable as options onTransformer>', 'component',
-        'The declarative component. Nest them inside a scene provider and they nest in the scene.'],
-    ['useInteract(ref, options)', '{ transformer, ready }',
-        'Bind interaction to your own markup; StrictMode-safe lifecycle included.'],
-    ['<TransformSceneProvider onScene>', 'component',
-        'Owns a managed TransformScene and shares it through context.']
-];
+/* ================================================================== hero == */
 
 /** The crosshair target the innermost frame carries — a small shooting target. */
 function targetArt() {
@@ -100,7 +70,12 @@ function HeroTarget() {
         let disposed = false;
         const made = [];
         boot(async () => {
+            // Rotate about the element's centre: the committed stack pivots at the
+            // local origin by default, which would swing a wide frame's far corner
+            // out of the stage.
             const pose = (t, deg) => {
+                t._rotateTransform.centerPoint.x = t.element.offsetWidth / 2;
+                t._rotateTransform.centerPoint.y = t.element.offsetHeight / 2;
                 t._rotateTransform.set(deg);
                 t.reapplyTransforms();
             };
@@ -108,17 +83,17 @@ function HeroTarget() {
             const tOuter = await interact(outer);
             if (disposed) { tOuter.destroy(); return; }
             made.push(tOuter);
-            pose(tOuter, -7);
+            pose(tOuter, -6);
 
             const tMid = await interact(mid);
             if (disposed) { tMid.destroy(); return; }
             made.push(tMid);
-            pose(tMid, 14);
+            pose(tMid, 11);
 
             const tTarget = await interact(target);
             if (disposed) { tTarget.destroy(); return; }
             made.push(tTarget);
-            pose(tTarget, -22);
+            pose(tTarget, -21);
             targetRef.current = tTarget;
         }, () => disposed);
 
@@ -169,16 +144,28 @@ function HeroTarget() {
     );
 }
 
-function Directory() {
-    return GROUPS.map((group) => (
-        <div key={group.id} className="cm-dir-group" style={{ '--accent': group.accent }}>
-            <div className="cm-dir-head">
-                <span className="cm-swatch" />
-                <h3>{group.label}</h3>
+/* ============================================================== scaffolds == */
+
+function Section({ kicker, title, lede, children }) {
+    return (
+        <section className="cm-sect">
+            <div className="cm-sect-head">
+                <span className="kicker mono">{kicker}</span>
+                <h2>{title}</h2>
                 <span className="rule" />
             </div>
+            {lede && <p className="cm-sect-lede">{lede}</p>}
+            {children}
+        </section>
+    );
+}
+
+function DirectoryGroup({ groupId }) {
+    const group = GROUPS.find((g) => g.id === groupId);
+    return (
+        <div className="cm-dir-group" style={{ '--accent': group.accent }}>
             <div className="cm-index">
-                {byGroup(group.id).map((d) => (
+                {byGroup(groupId).map((d) => (
                     <a key={d.route} href={`#/${d.route}`} style={{ '--accent': d.accent }}>
                         <span className="n">{d.index}</span>
                         <span className="t">{d.title}</span>
@@ -187,14 +174,455 @@ function Directory() {
                 ))}
             </div>
         </div>
+    );
+}
+
+/* ================================================================ metrics == */
+
+const METRICS = [
+    ['0', 'runtime dependencies'],
+    ['~8 kB', 'gzipped · ESM + UMD'],
+    ['50,000', 'objects at 60 fps'],
+    ['2·10⁻¹⁶', 'drift per decompose cycle']
+];
+
+function Metrics() {
+    return (
+        <div className="cm-metrics">
+            {METRICS.map(([value, label]) => (
+                <div key={label} className="cm-metric">
+                    <b className="mono">{value}</b>
+                    <span>{label}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/* =============================================================== features == */
+
+const FEATURES = [
+    {
+        title: 'Nesting is the point',
+        text: 'Most drag-and-drop code breaks the moment a parent is rotated or ' +
+            'zoomed, because a screen delta is no longer an element delta. ' +
+            'transformer.js converts every gesture through the whole ancestor ' +
+            'chain — transforms, layout offsets, scroll, even SVG viewBox scaling — ' +
+            'so a child dragged inside a spun, zoomed container still tracks the ' +
+            'pointer exactly. Pinch pivots latch in the right coordinate space too.',
+        code: `const world = await interact(document.querySelector('.world'));
+
+for (const card of document.querySelectorAll('.world .card')) {
+    await interact(card);   // nested — that's it
+}
+
+// rotate and zoom the world, then drag a card:
+// it follows the pointer exactly, through every
+// parent transform on the way up`,
+        label: 'nested.js'
+    },
+    {
+        title: 'Two layers, one exact fold',
+        text: 'Every element carries a committed transform and a volatile render ' +
+            'layer. Gestures mutate the render layer; complete() folds it into the ' +
+            'committed one through an exact T·R·S·K decomposition, so the element ' +
+            'never moves at the seam and error never accumulates — a continuous ' +
+            'wheel rotation stays numerically stable forever.',
+        code: `// during a gesture: the render layer moves, state doesn't
+element.renderTransform = myTransformGroup;
+transformer.reapplyTransforms();
+
+// gesture end: fold the layer down — exactly
+transformer.complete();
+
+const pose = matrix.decompose(transformer.elementMatrix);
+// { translateX, translateY, rotation, scaleX, scaleY, skewX }`,
+        label: 'layers.js'
+    },
+    {
+        title: 'Bring your own renderer',
+        text: 'The CSS write is a default, not a contract. Return falsy from the ' +
+            'callback and the library composes matrices without touching the DOM — ' +
+            'the element becomes pure input with pointer capture and pivot ' +
+            'arithmetic intact, and Canvas or WebGL draws from elementAffine. ' +
+            'That is how one camera moves 50,000 particles at 60 fps.',
+        code: `const t = await interact(proxy, {
+    callback: () => false   // suppress the CSS write
+});
+
+(function frame() {
+    const [a, b, c, d, e, f] = t.elementAffine;
+    ctx.setTransform(a * dpr, b * dpr, c * dpr, d * dpr, e * dpr, f * dpr);
+    drawGlyph(ctx);
+    requestAnimationFrame(frame);
+})();`,
+        label: 'renderer.js'
+    },
+    {
+        title: 'Observed by default, managed at scale',
+        text: 'Out of the box the hierarchy is the DOM: ancestors are discovered by ' +
+            'walking parents and layout is re-measured per conversion — zero ' +
+            'ceremony, always current. A TransformScene trades that ceremony for ' +
+            'guarantees: declared parents, no DOM walks, layout measured once. ' +
+            'Conversions run 20–40× faster on deep and wide structures, measured ' +
+            'live in the Transform Lab.',
+        code: `const scene = new TransformScene();
+
+const root = await scene.add(worldElement);
+const leaf = await scene.interact(cardElement, { parent: root });
+
+// conversions never walk the DOM, never read layout
+leaf.fromLocalToGlobal(new DOMPoint(0, 0));
+
+// the one obligation: tell it when outside layout changes
+window.addEventListener('resize', () => scene.refreshLayout());`,
+        label: 'scene.js'
+    }
+];
+
+function FeatureRows() {
+    return FEATURES.map((f, i) => (
+        <div key={f.title} className="cm-feature" data-flip={i % 2 === 1}>
+            <div className="cm-feature-text">
+                <h3>{f.title}</h3>
+                <p>{f.text}</p>
+            </div>
+            <div className="cm-feature-visual">
+                <CodeBox code={f.code} label={f.label} />
+            </div>
+        </div>
     ));
 }
+
+/* ============================================================== api demos == */
+
+/** interact(): one card, full gesture surface, decomposed pose below. */
+function ApiDemoInteract() {
+    const stageRef = useRef(null);
+    const tRef = useRef(null);
+    const [live, setLive] = useState({});
+
+    useEffect(() => {
+        const stage = stageRef.current;
+        const card = el('div', 'api-card');
+        card.innerHTML = '<b class="mono">SPEC 01</b><i class="cx"></i><i class="cy"></i>';
+        stage.appendChild(card);
+
+        let disposed = false;
+        boot(async () => {
+            const t = await interact(card);
+            if (disposed) { t.destroy(); return; }
+            t._translateTransform.set(stage.clientWidth / 2 - 46, stage.clientHeight / 2 - 46);
+            t._rotateTransform.centerPoint.x = 46;
+            t._rotateTransform.centerPoint.y = 46;
+            t._rotateTransform.set(-9);
+            t.reapplyTransforms();
+            tRef.current = t;
+        }, () => disposed);
+
+        return () => {
+            disposed = true;
+            if (tRef.current) tRef.current.destroy();
+            card.remove();
+        };
+    }, []);
+
+    useTicker(() => {
+        const t = tRef.current;
+        if (!t || !t.elementMatrix) return;
+        const d = matrixUtils.decompose(t.elementMatrix);
+        setLive(ifChanged({
+            xy: `${d.translateX.toFixed(0)}, ${d.translateY.toFixed(0)}`,
+            rot: `${d.rotation.toFixed(1)}°`,
+            scale: `${d.scaleX.toFixed(2)}×`
+        }));
+    });
+
+    return (
+        <div className="cm-api-demo">
+            <div className="cm-api-stage" ref={stageRef}>
+                <span className="hint mono">drag · wheel · alt+wheel — live</span>
+            </div>
+            <div className="cm-api-readout mono">
+                <span><i>x, y</i><b>{live.xy ?? '—'}</b></span>
+                <span><i>θ</i><b>{live.rot ?? '—'}</b></span>
+                <span><i>scale</i><b>{live.scale ?? '—'}</b></span>
+            </div>
+        </div>
+    );
+}
+
+/** Conversions: a tilted card, and the pointer read in its local space, live. */
+function ApiDemoConvert() {
+    const stageRef = useRef(null);
+    const tRef = useRef(null);
+    const pointerRef = useRef(null);
+    const [live, setLive] = useState({});
+
+    useEffect(() => {
+        const stage = stageRef.current;
+        const card = el('div', 'api-card convert');
+        card.innerHTML = '<b class="mono">LOCAL SPACE</b><i class="cx"></i><i class="cy"></i>';
+        stage.appendChild(card);
+
+        const onMove = (event) => {
+            pointerRef.current = { x: event.clientX, y: event.clientY };
+        };
+        const onLeave = () => { pointerRef.current = null; };
+        stage.addEventListener('pointermove', onMove);
+        stage.addEventListener('pointerleave', onLeave);
+
+        let disposed = false;
+        boot(async () => {
+            const t = await interact(card);
+            if (disposed) { t.destroy(); return; }
+            t._translateTransform.set(stage.clientWidth / 2 - 46, stage.clientHeight / 2 - 46);
+            t._rotateTransform.centerPoint.x = 46;
+            t._rotateTransform.centerPoint.y = 46;
+            t._rotateTransform.set(28);
+            t._scaleTransform.set(1.15, 1.15);
+            t.reapplyTransforms();
+            tRef.current = t;
+        }, () => disposed);
+
+        return () => {
+            disposed = true;
+            stage.removeEventListener('pointermove', onMove);
+            stage.removeEventListener('pointerleave', onLeave);
+            if (tRef.current) tRef.current.destroy();
+            card.remove();
+        };
+    }, []);
+
+    useTicker(() => {
+        const t = tRef.current;
+        const stage = stageRef.current;
+        const pointer = pointerRef.current;
+        if (!t || !t.element || !stage) return;
+
+        let global = '—';
+        let local = '—';
+        if (pointer) {
+            const rect = stage.getBoundingClientRect();
+            global = `${(pointer.x - rect.left).toFixed(0)}, ${(pointer.y - rect.top).toFixed(0)}`;
+            try {
+                const p = t.fromGlobalToLocal(new DOMPoint(pointer.x, pointer.y));
+                local = `${p.x.toFixed(0)}, ${p.y.toFixed(0)}`;
+            } catch { /* singular mid-gesture */ }
+        }
+        setLive(ifChanged({ global, local, rot: `${t.globalRotation.toFixed(0)}°` }));
+    });
+
+    return (
+        <div className="cm-api-demo">
+            <div className="cm-api-stage" ref={stageRef}>
+                <span className="hint mono">move the pointer — the card is θ {live.rot ?? '28°'}</span>
+            </div>
+            <div className="cm-api-readout mono">
+                <span><i>global</i><b>{live.global ?? '—'}</b></span>
+                <span><i>fromGlobalToLocal</i><b className="sig">{live.local ?? '—'}</b></span>
+            </div>
+        </div>
+    );
+}
+
+/** The stack: nudge the render layer with public primitives, fold with complete(). */
+function ApiDemoStack() {
+    const stageRef = useRef(null);
+    const tRef = useRef(null);
+    const poseRef = useRef(null);
+    const [live, setLive] = useState({});
+
+    useEffect(() => {
+        const stage = stageRef.current;
+        const card = el('div', 'api-card');
+        card.innerHTML = '<b class="mono">STACK</b><i class="cx"></i><i class="cy"></i>';
+        stage.appendChild(card);
+
+        let disposed = false;
+        boot(async () => {
+            const t = await bind(card);
+            if (disposed) { t.destroy(); return; }
+            t._translateTransform.set(stage.clientWidth / 2 - 46, stage.clientHeight / 2 - 46);
+            t.reapplyTransforms();
+
+            // Public primitives on the render layer: first added composes rightmost,
+            // so scale-then-rotate reads R·S in front of the committed pose.
+            const group = new TransformGroup();
+            const scale = new ScaleTransform();
+            const rotate = new RotateTransform();
+            group.add(scale);
+            group.add(rotate);
+            card.renderTransform = group;
+            poseRef.current = { rotate, scale };
+            tRef.current = t;
+        }, () => disposed);
+
+        return () => {
+            disposed = true;
+            if (tRef.current) tRef.current.destroy();
+            card.remove();
+        };
+    }, []);
+
+    const nudge = (fn) => () => {
+        const t = tRef.current;
+        const pose = poseRef.current;
+        if (!t || !pose) return;
+        fn(pose);
+        t.reapplyTransforms();
+    };
+
+    const fold = () => {
+        const t = tRef.current;
+        if (!t) return;
+        t.complete();
+        t.reapplyTransforms();
+    };
+
+    useTicker(() => {
+        const t = tRef.current;
+        const pose = poseRef.current;
+        if (!t || !t.elementMatrix || !pose) return;
+        setLive(ifChanged({
+            dr: `${pose.rotate.angle.toFixed(0)}°`,
+            ds: `${pose.scale.x.toFixed(2)}×`,
+            matrix: t.elementMatrix
+        }));
+    });
+
+    return (
+        <div className="cm-api-demo">
+            <div className="cm-api-stage" ref={stageRef}>
+                <div className="cm-api-tools">
+                    <button className="cm-btn" onClick={nudge((p) => p.rotate.set(p.rotate.angle + 15))}>Δθ +15°</button>
+                    <button className="cm-btn" onClick={nudge((p) => p.scale.set(p.scale.x * 1.15, p.scale.y * 1.15))}>×1.15</button>
+                    <button className="cm-btn" onClick={nudge((p) => p.scale.set(p.scale.x / 1.15, p.scale.y / 1.15))}>÷1.15</button>
+                    <button className="cm-btn" onClick={fold}>complete()</button>
+                </div>
+            </div>
+            <div className="cm-api-readout mono">
+                <span><i>render Δθ</i><b>{live.dr ?? '—'}</b></span>
+                <span><i>render Δs</i><b>{live.ds ?? '—'}</b></span>
+                <span className="wide"><MatrixPlate m={live.matrix} /></span>
+            </div>
+        </div>
+    );
+}
+
+/* ========================================================== api reference == */
+
+const API_CLUSTERS = [
+    {
+        title: 'Hold something',
+        rows: [
+            ['interact(element, options)',
+                'A Transformer plus input handling: pan, pinch, rotate, wheel zoom at the cursor, alt+wheel rotation — mouse, touch and pen. Options: pan, pinch, rotate, callback, enabled, debug.'],
+            ['bind(element, callback?)',
+                'Transform state only, no input handling — for programmatic motion and custom input.'],
+            ['transformer.complete()',
+                'Folds the volatile render layer into the committed transform, exactly.'],
+            ['transformer.destroy()',
+                'Fully reversible: listeners, expandos and imposed styles all removed.']
+        ],
+        demo: <ApiDemoInteract />
+    },
+    {
+        title: 'Convert coordinates',
+        rows: [
+            ['fromGlobalToLocal(point)',
+                'Client coordinates into this element’s local space, through every ancestor transform, layout offset, scroll and SVG viewBox on the way.'],
+            ['fromLocalToGlobal(point)', 'The exact inverse.'],
+            ['fromGlobalToLocalDelta(point)',
+                'Converts a vector rather than a point: translation cancels by construction, only the linear part applies.'],
+            ['localScale · globalScale', 'Scale for this element alone, or accumulated down the chain.'],
+            ['localRotation · globalRotation', 'The same, in degrees.']
+        ],
+        demo: <ApiDemoConvert />
+    },
+    {
+        title: 'Compose transforms',
+        rows: [
+            ['element.renderTransform',
+                'Any TransformGroup of public primitives — TranslateTransform, RotateTransform, ScaleTransform, SkewTransform — composed in front of the committed stack every frame.'],
+            ['transformer.reapplyTransforms()',
+                'Recomposes the matrix and schedules the single CSS write for the next frame.'],
+            ['matrix.decompose(m)',
+                'Splits any matrix into translate, rotation, scaleX, scaleY (signed) and skewX — idempotent, so folding never drifts.']
+        ],
+        demo: <ApiDemoStack />
+    },
+    {
+        title: 'Manage a scene',
+        rows: [
+            ['new TransformScene()',
+                'A managed hierarchy: members declare their parent, so conversions never walk the DOM — and layout is measured once, not per conversion.'],
+            ['scene.add / scene.interact(el, { parent })',
+                'The managed equivalents of bind() and interact(). Parents before children.'],
+            ['scene.refreshLayout()',
+                'Re-measures every member, root first. The one obligation of managed mode: call it when something outside the scene moves.'],
+            ['scene.invalidateLayout()',
+                'Marks layout stale without measuring; the next conversion that needs it triggers one refresh.'],
+            ['scene.destroy()', 'Destroys every member, leaf first.']
+        ],
+        code: `const scene = new TransformScene();
+const root = await scene.add(worldEl);
+const card = await scene.interact(cardEl, { parent: root });
+
+card.fromLocalToGlobal(new DOMPoint(0, 0));   // pure arithmetic
+window.addEventListener('resize', () => scene.refreshLayout());`
+    },
+    {
+        title: 'React',
+        rows: [
+            ['<Transformable as options onTransformer ref>',
+                'The declarative component. Keyed updates, refs and StrictMode lifecycle handled; nest them inside a scene provider and they nest in the scene.'],
+            ['useInteract(ref, options)',
+                'Bind interaction to your own markup: { transformer, ready }, cleanup included.'],
+            ['<TransformSceneProvider onScene>',
+                'Owns a managed TransformScene and shares it through context.']
+        ],
+        code: `import { Transformable, TransformSceneProvider }
+    from 'transformer.js/react';
+
+<TransformSceneProvider>
+    <Transformable className="frame">
+        <Transformable className="card">
+            drag me — I live in my parent's space
+        </Transformable>
+    </Transformable>
+</TransformSceneProvider>`
+    }
+];
+
+function ApiReference() {
+    return API_CLUSTERS.map((cluster, i) => (
+        <div key={cluster.title} className="cm-api-cluster" data-flip={i % 2 === 1}>
+            <div className="cm-api-ref">
+                <h3>{cluster.title}</h3>
+                <dl>
+                    {cluster.rows.map(([sig, desc]) => (
+                        <div key={sig}>
+                            <dt className="mono">{sig}</dt>
+                            <dd>{desc}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </div>
+            <div className="cm-api-side">
+                {cluster.demo || <CodeBox code={cluster.code} label="example" />}
+            </div>
+        </div>
+    ));
+}
+
+/* ================================================================== page == */
 
 export function Overview() {
     return (
         <>
-            <div className="cm-page">
-                <section className="cm-masthead">
+            <section className="cm-masthead-band">
+                <div className="cm-page">
                     <div className="cm-masthead-grid">
                         <div className="cm-masthead-copy">
                             <h1>
@@ -202,14 +630,14 @@ export function Overview() {
                                 even inside anything else.
                             </h1>
                             <p className="cm-lede">
-                                transformer.js turns HTML and SVG elements into direct-manipulation
-                                objects, and keeps the arithmetic honest when they nest: rotate a
-                                container, zoom it, shear it — a child dragged inside it still
-                                tracks the pointer exactly. Zero runtime dependencies.
+                                transformer.js turns HTML and SVG elements into
+                                direct-manipulation objects, and keeps the arithmetic honest
+                                when they nest. A <b>Transformer</b> is transform state,{' '}
+                                <b>interact</b> is that state plus input handling, and{' '}
+                                <b>Transformable</b> is the React component over both.
                             </p>
                             <div className="cm-meta mono">
-                                v{Transformer.version} · MIT · ~8 kB gzipped ·
-                                ESM + UMD + React bindings · Pointer Events · DOMMatrix
+                                v{Transformer.version} · MIT · Pointer Events · DOMMatrix
                             </div>
                             <div className="cm-hero-install mono">
                                 <span>npm install transformer.js</span>
@@ -217,144 +645,48 @@ export function Overview() {
                         </div>
                         <HeroTarget />
                     </div>
-                </section>
-            </div>
+                </div>
+            </section>
+
+            <section className="cm-metrics-band">
+                <div className="cm-page">
+                    <Metrics />
+                </div>
+            </section>
 
             <div className="cm-page">
-                <Band label="§1" title="Install and hold something">
-                    <CodeBox lang="bash" label="shell" code={'npm install transformer.js'} />
-                    <CodeBox lang="javascript" label="app.js" code={`import { interact } from 'transformer.js';
+                <Section kicker="§1" title="What it does">
+                    <FeatureRows />
+                </Section>
 
-const transformer = await interact(document.querySelector('.card'), {
-    pan: true, pinch: true, rotate: true,
-    // return falsy to veto a frame's CSS write — this is how you constrain
-    callback: (matrix) => Math.hypot(matrix.a, matrix.b) < 8
-});
+                <Section kicker="§2" title="Examples"
+                    lede="Every demo is a real scene driven by the library, and every one shows its own source.">
+                    <DirectoryGroup groupId="examples" />
+                    <h3 className="cm-subhead">Semantic zoom</h3>
+                    <DirectoryGroup groupId="semantic" />
+                </Section>
 
-transformer.destroy();   // fully reversible`} />
-                    <p>
-                        The naming rule, everywhere: a <b>Transformer</b> is transform state,{' '}
-                        <b>interact</b> is that state plus input handling, and{' '}
-                        <b>Transformable</b> is the declarative React component over both.
-                    </p>
-                </Band>
+                <Section kicker="§3" title="React"
+                    lede="First-class bindings under transformer.js/react — 2 kB, React as an optional peer, the core untouched.">
+                    <div className="cm-react-intro">
+                        <CodeBox label="app.jsx" code={`import { Transformable } from 'transformer.js/react';
 
-                <Band label="§2" title="The gesture model">
-                    <div className="cm-grid-2">
-                        <div>
-                            <h3>Two layers, one matrix</h3>
-                            <p>
-                                Every element carries a committed transform and a volatile render
-                                transform. Gestures mutate the render layer and redraw;{' '}
-                                <code>complete()</code> folds it into the committed one — exactly,
-                                via an idempotent decomposition — so the element never moves at
-                                the seam.
-                            </p>
-                        </div>
-                        <div>
-                            <h3>Pointer Events, no dependency</h3>
-                            <p>
-                                Mouse, touch and pen arrive through one API. Pointer capture keeps
-                                gestures tracking outside the element, coalesced events keep
-                                rotation exact across dropped frames, and a stuck pointer cannot
-                                poison the next gesture.
-                            </p>
-                        </div>
-                        <div>
-                            <h3>Pivots that stay put</h3>
-                            <p>
-                                Pinch and rotate happen about the gesture&rsquo;s midpoint,
-                                converted into the element&rsquo;s local space through the whole
-                                ancestor chain. Wheel increments fold before they accumulate,
-                                which keeps a continuous rotation numerically stable forever.
-                            </p>
-                        </div>
-                        <div>
-                            <h3>T · R · S · K</h3>
-                            <p>
-                                Matrices decompose into translate, rotate, scale and shear with a
-                                signed scaleY, so non-uniform scale, skew and reflections all
-                                survive round-trips — drift after 100,000 cycles is exactly zero.
-                            </p>
-                        </div>
+export function Board() {
+    return (
+        <Transformable className="board">
+            <Transformable className="card">tilt the board,
+                then drag me</Transformable>
+        </Transformable>
+    );
+}`} />
+                        <DirectoryGroup groupId="react" />
                     </div>
-                </Band>
+                </Section>
 
-                <Band label="§3" title="Observed or managed">
-                    <p>
-                        By default the hierarchy <b>is</b> the DOM: ancestors are discovered by
-                        walking parents, and layout offsets are re-measured per conversion,
-                        because nothing announces that a container moved. Zero ceremony, always
-                        current.
-                    </p>
-                    <p>
-                        A <code>TransformScene</code> trades ceremony for guarantees: members
-                        declare their parent, so conversions never walk the DOM — and layout is
-                        measured once, at registration and on an explicit{' '}
-                        <code>refreshLayout()</code>, so conversions never read geometry either.
-                        Tell the scene when something outside it moves; in exchange, deep and
-                        wide structures convert at pure-arithmetic speed. The{' '}
-                        <a href="#/examples/lab">Transform Lab</a> benchmarks the two modes side
-                        by side.
-                    </p>
-                </Band>
-
-                <Band label="§4" title="Coordinate conversion">
-                    <p>
-                        Everything reduces to three functions.{' '}
-                        <code>fromGlobalToLocal</code> carries a client-space point into an
-                        element&rsquo;s local space through every ancestor transform, layout
-                        offset, scroll offset and SVG viewBox on the way;{' '}
-                        <code>fromLocalToGlobal</code> is its exact inverse; and{' '}
-                        <code>fromGlobalToLocalDelta</code> converts a <b>vector</b>, so
-                        translation cancels by construction and only the linear part applies.
-                        The crosshair on every demo stage is <code>fromGlobalToLocal</code>{' '}
-                        running live.
-                    </p>
-                </Band>
-
-                <Band label="§5" title="The demos">
-                    <p>
-                        Fourteen instruments in three families. Every one is a real scene driven
-                        by the library — and every one shows its own source.
-                    </p>
-                    <Directory />
-                </Band>
-
-                <Band label="§6" title="API">
-                    <table className="cm-api">
-                        <thead>
-                            <tr><th>Core</th><th>Returns</th><th>Description</th></tr>
-                        </thead>
-                        <tbody>
-                            {API.map(([sig, ret, desc]) => {
-                                const open = sig.indexOf('(');
-                                const name = open === -1 ? sig : sig.slice(0, open);
-                                const rest = open === -1 ? '' : sig.slice(open);
-                                return (
-                                    <tr key={sig}>
-                                        <td className="sig"><b>{name}</b>{rest}</td>
-                                        <td className="sig">{ret}</td>
-                                        <td className="desc">{desc}</td>
-                                    </tr>
-                                );
-                            })}
-                        </tbody>
-                    </table>
-
-                    <h3 style={{ marginTop: 26 }}>transformer.js/react</h3>
-                    <table className="cm-api">
-                        <tbody>
-                            {REACT_API.map(([sig, ret, desc]) => (
-                                <tr key={sig}>
-                                    <td className="sig"><b>{sig}</b></td>
-                                    <td className="sig">{ret}</td>
-                                    <td className="desc">{desc}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </Band>
+                <Section kicker="§4" title="API reference"
+                    lede="Five clusters cover the whole surface. The examples beside them are live — the readouts come from the library, not from copy.">
+                    <ApiReference />
+                </Section>
             </div>
             <Footer />
         </>

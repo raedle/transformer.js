@@ -1,10 +1,12 @@
 /*
- * Calibration Manual — site layer.
+ * Site layer.
  *
- * Astryx supplies the component styles and the token values; this layer supplies the
- * publication itself: the grid, the rules, the registration marks, the readouts, and
- * the page architecture. Everything here reads tokens defined in theme.js, so light
- * and dark are one definition rather than two stylesheets.
+ * Why this file exists alongside Astryx: the Astryx theme (theme.js, built into
+ * calibration-manual.css) owns every DESIGN DECISION — colours, type, spacing,
+ * radii — expressed as tokens. This file owns the site's LAYOUT and its custom
+ * demo chrome (stages, readouts, matrix plates, instrument overlays), which are
+ * not Astryx components. It declares no colour or font of its own: every value
+ * here reads a var() from the theme, so light and dark stay one definition.
  *
  * Rules of the system:
  *   - 1px hairlines, never shadows, to separate things.
@@ -25,9 +27,9 @@ html, body, #root { height: 100%; }
 body {
     margin: 0;
     font-family: var(--cm-sans);
-    font-size: 14px;
+    /* 15px and no forced antialiasing: Avenir Next at 14px antialiased read thin. */
+    font-size: 15px;
     line-height: 1.55;
-    -webkit-font-smoothing: antialiased;
 }
 
 /* The app surface. Colour lives here rather than on body so it resolves in the same
@@ -104,7 +106,7 @@ body {
 
 .cm-brand {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 8px;
     font-weight: 600;
     letter-spacing: -0.01em;
@@ -179,7 +181,7 @@ body {
 
 .cm-band h2 { margin: 0; font-size: 19px; font-weight: 600; letter-spacing: -0.015em; }
 .cm-band h3 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
-.cm-band p { margin: 0 0 10px; color: var(--color-text-secondary); max-width: 68ch; }
+.cm-band p { margin: 0 0 10px; color: var(--color-text); max-width: 68ch; }
 .cm-band p:last-child { margin-bottom: 0; }
 
 .cm-cols { display: grid; grid-template-columns: 132px 1fr; gap: var(--cm-gutter); }
@@ -439,31 +441,40 @@ body {
 
 /* ---- overview ----------------------------------------------------------- */
 
-/* Tight, so the live hero is on screen without scrolling. */
-.cm-masthead { padding: 34px 0 30px; }
-.cm-masthead h1 {
-    margin: 0 0 10px;
-    font-size: 26px;
+/* The masthead band: full-bleed graph paper, so the hero reads as the bench the
+   whole page sits on — the stage inside it is plain white by contrast. */
+.cm-masthead-band {
+    border-bottom: 1px solid var(--cm-rule);
+    background-color: var(--cm-panel-sunken);
+    background-image:
+        linear-gradient(var(--cm-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--cm-grid) 1px, transparent 1px);
+    background-size: 32px 32px;
+    padding: 40px 0 36px;
+}
+.cm-masthead-copy h1 {
+    margin: 0 0 12px;
+    font-size: 27px;
     line-height: 1.18;
     font-weight: 600;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.02em;
     max-width: 21ch;
 }
-.cm-lede { font-size: 14px; max-width: 60ch; }
-.cm-meta { color: var(--color-text-tertiary); margin-top: 11px; }
+.cm-lede { font-size: 15px; max-width: 56ch; color: var(--color-text); }
+.cm-meta { color: var(--color-text-secondary); margin-top: 12px; }
 
 .cm-hero-install {
     display: inline-flex; align-items: center; gap: 8px;
     margin-top: 16px;
-    padding: 7px 11px;
+    padding: 8px 12px;
     background: var(--cm-header);
     color: var(--cm-header-text);
     border-radius: 3px;
-    font-size: 11.5px;
+    font-size: 12px;
 }
 .cm-hero-install::before { content: '$'; color: var(--cm-coral); }
 
-/* The live hero: three nested transformers over graph paper, status bar below. */
+/* The live hero: three nested transformers on a plain white bench. */
 .cm-hero-live {
     border: 1px solid var(--cm-rule-strong);
     border-radius: 5px;
@@ -474,11 +485,7 @@ body {
     position: relative;
     height: 380px;
     overflow: hidden;
-    background-color: var(--cm-panel-sunken);
-    background-image:
-        linear-gradient(var(--cm-grid) 1px, transparent 1px),
-        linear-gradient(90deg, var(--cm-grid) 1px, transparent 1px);
-    background-size: 32px 32px;
+    background: var(--cm-panel);
     touch-action: none;
 }
 .cm-hero-hint {
@@ -503,14 +510,15 @@ body {
     color: var(--color-text-tertiary);
     pointer-events: none;
 }
-.hero-frame.outer { left: 14%; top: 12%; width: 72%; height: 74%; }
-.hero-frame.mid { left: 18%; top: 17%; width: 64%; height: 64%; }
+/* Sized so the whole nest — rotations included — stays inside the stage. */
+.hero-frame.outer { left: 13%; top: 12%; width: 72%; height: 68%; }
+.hero-frame.mid { left: 18%; top: 20%; width: 62%; height: 58%; }
 
 .hero-target {
     position: absolute;
     left: 50%; top: 50%;
-    width: 128px; height: 128px;
-    margin: -64px 0 0 -64px;
+    width: 104px; height: 104px;
+    margin: -52px 0 0 -52px;
     background: var(--cm-panel);
     border: 1px solid var(--cm-coral);
     border-radius: 4px;
@@ -655,7 +663,7 @@ code {
 
 /* ---- v3: readability + rhythm --------------------------------------------- */
 
-body { font-size: 14.5px; line-height: 1.6; }
+body { font-size: 15px; line-height: 1.6; }
 
 .cm-band { padding: 40px 0; }
 .cm-band-label { color: var(--accent, var(--cm-coral)); }
@@ -702,10 +710,260 @@ body { font-size: 14.5px; line-height: 1.6; }
     gap: calc(var(--cm-gutter) * 1.8);
     align-items: center;
 }
-.cm-masthead h1 em { font-style: normal; color: var(--cm-coral); }
+.cm-masthead-copy h1 em { font-style: normal; color: var(--cm-coral); }
 @media (max-width: 900px) {
-    .cm-masthead { padding-top: 22px; }
+    .cm-masthead-band { padding: 24px 0; }
     .cm-masthead-grid { grid-template-columns: 1fr; gap: 22px; }
+}
+
+/* ---- v5: logo -------------------------------------------------------------- */
+
+.cm-logo { display: block; flex: none; }
+.cm-logo rect { fill: none; stroke-linejoin: round; }
+.cm-logo .lg-outer { stroke: rgba(255,255,255,0.6); stroke-width: 1.7; }
+.cm-logo .lg-inner { stroke: var(--cm-coral); stroke-width: 1.9; }
+.cm-logo .lg-pip { fill: var(--cm-coral); }
+
+/* ---- v5: mobile menu ------------------------------------------------------- */
+
+.cm-burger {
+    display: none;
+    font-size: 16px; line-height: 1;
+    color: var(--cm-header-text);
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 3px;
+    padding: 5px 9px;
+    cursor: pointer;
+}
+
+.cm-mobilemenu {
+    position: fixed;
+    left: 0; right: 0; top: var(--cm-header-h); bottom: 0;
+    z-index: 80;
+    overflow-y: auto;
+    background: var(--cm-panel);
+    color: var(--color-text);
+    padding: 14px var(--cm-gutter) 40px;
+}
+.cm-mobilemenu a { text-decoration: none; color: var(--color-text); }
+.cm-mm-overview {
+    display: block;
+    font-family: var(--cm-mono); font-size: 13px;
+    padding: 12px 2px;
+    border-bottom: 1px solid var(--cm-rule);
+}
+.cm-mm-overview[data-active='true'] { color: var(--cm-coral); }
+.cm-mm-group { border-bottom: 1px solid var(--cm-rule); padding: 12px 0; }
+.cm-mm-head {
+    display: flex; align-items: center; gap: 8px;
+    font-family: var(--cm-mono); font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--color-text-tertiary);
+    margin-bottom: 6px;
+}
+.cm-mm-group a {
+    display: flex; gap: 10px; align-items: baseline;
+    padding: 9px 2px;
+    font-size: 14px;
+}
+.cm-mm-group a .n { font-family: var(--cm-mono); font-size: 11px; color: var(--accent); }
+.cm-mm-group a[data-active='true'] .t { color: var(--accent); font-weight: 600; }
+.cm-mm-gh {
+    display: block;
+    font-family: var(--cm-mono); font-size: 12px;
+    padding: 14px 2px;
+    color: var(--color-text-secondary);
+}
+
+@media (max-width: 900px) {
+    .cm-nav, .cm-gh { display: none; }
+    .cm-burger { display: block; }
+    .cm-brand .v { display: none; }
+}
+
+/* ---- v5: metrics band ------------------------------------------------------ */
+
+.cm-metrics-band {
+    border-bottom: 1px solid var(--cm-rule);
+    background: var(--cm-panel);
+}
+.cm-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+}
+.cm-metric {
+    padding: 22px 18px;
+    border-left: 1px solid var(--cm-rule);
+}
+.cm-metric:first-child { border-left: 0; padding-left: 0; }
+.cm-metric b {
+    display: block;
+    font-size: 24px; font-weight: 500;
+    letter-spacing: -0.02em;
+    color: var(--color-text);
+    margin-bottom: 3px;
+}
+.cm-metric span { font-size: 12.5px; color: var(--color-text-secondary); }
+
+/* ---- v5: landing sections -------------------------------------------------- */
+
+.cm-sect { padding: 46px 0 20px; }
+.cm-sect + .cm-sect { border-top: 1px solid var(--cm-rule); }
+.cm-sect-head {
+    display: flex; align-items: baseline; gap: 12px;
+    margin-bottom: 8px;
+}
+.cm-sect-head .kicker { font-size: 12px; color: var(--cm-coral); }
+.cm-sect-head h2 { margin: 0; font-size: 21px; letter-spacing: -0.015em; }
+.cm-sect-head .rule { flex: 1; border-top: 1px solid var(--cm-rule); align-self: center; }
+.cm-sect-lede { margin: 0 0 22px; color: var(--color-text-secondary); max-width: 72ch; }
+.cm-subhead {
+    margin: 26px 0 12px;
+    font-size: 14px;
+    color: var(--color-text-secondary);
+}
+
+/* Feature rows: text one side, evidence the other, alternating. */
+.cm-feature {
+    display: grid;
+    grid-template-columns: 5fr 6fr;
+    gap: calc(var(--cm-gutter) * 1.8);
+    align-items: center;
+    padding: 24px 0;
+}
+/* Grid children may hold wide code plates; without this they set the column's
+   min-content width and push the page wider than the viewport. */
+.cm-feature > *, .cm-api-cluster > *, .cm-react-intro > *, .cm-masthead-grid > * {
+    min-width: 0;
+}
+.cm-feature + .cm-feature { border-top: 1px dashed var(--cm-rule); }
+.cm-feature[data-flip='true'] .cm-feature-text { order: 2; }
+.cm-feature[data-flip='true'] .cm-feature-visual { order: 1; }
+.cm-feature-text h3 { margin: 0 0 8px; font-size: 16.5px; }
+.cm-feature-text p { margin: 0; color: var(--color-text); max-width: 54ch; }
+.cm-feature-visual .cm-codebox { margin: 0; }
+
+/* React intro: code beside the directory. */
+.cm-react-intro {
+    display: grid;
+    grid-template-columns: 6fr 5fr;
+    gap: calc(var(--cm-gutter) * 1.6);
+    align-items: start;
+}
+.cm-react-intro .cm-codebox { margin: 0; }
+
+/* API clusters: reference one side, a live example the other, alternating. */
+.cm-api-cluster {
+    display: grid;
+    grid-template-columns: 6fr 5fr;
+    gap: calc(var(--cm-gutter) * 1.8);
+    align-items: start;
+    padding: 26px 0;
+}
+.cm-api-cluster + .cm-api-cluster { border-top: 1px dashed var(--cm-rule); }
+.cm-api-cluster[data-flip='true'] .cm-api-ref { order: 2; }
+.cm-api-cluster[data-flip='true'] .cm-api-side { order: 1; }
+.cm-api-ref h3 { margin: 0 0 12px; font-size: 16px; }
+.cm-api-ref dl { margin: 0; }
+.cm-api-ref dt { font-size: 12px; color: var(--color-text); }
+.cm-api-ref dd {
+    margin: 3px 0 12px;
+    font-size: 13.5px; line-height: 1.5;
+    color: var(--color-text-secondary);
+    max-width: 60ch;
+}
+.cm-api-side .cm-codebox { margin: 0; }
+
+.cm-api-demo {
+    border: 1px solid var(--cm-rule-strong);
+    border-radius: 5px;
+    overflow: hidden;
+    background: var(--cm-panel);
+}
+.cm-api-stage {
+    position: relative;
+    height: 230px;
+    overflow: hidden;
+    background-color: var(--cm-panel-sunken);
+    background-image:
+        linear-gradient(var(--cm-grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--cm-grid) 1px, transparent 1px);
+    background-size: 26px 26px;
+    touch-action: none;
+}
+.cm-api-stage .hint {
+    position: absolute; left: 10px; top: 8px;
+    font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--color-text-tertiary);
+    pointer-events: none;
+}
+.cm-api-tools {
+    position: absolute; left: 10px; bottom: 10px; z-index: 5;
+    display: flex; flex-wrap: wrap; gap: 5px;
+}
+.api-card {
+    position: absolute;
+    width: 92px; height: 92px;
+    background: var(--cm-panel);
+    border: 1px solid var(--cm-coral);
+    border-radius: 4px;
+    cursor: grab;
+    touch-action: none;
+}
+.api-card:active { cursor: grabbing; }
+.api-card b {
+    position: absolute; left: 7px; top: 5px;
+    font-size: 8.5px; font-weight: 500; letter-spacing: 0.08em;
+    color: var(--cm-coral);
+    pointer-events: none;
+}
+.api-card .cx, .api-card .cy {
+    position: absolute; background: var(--cm-coral); opacity: 0.55;
+    pointer-events: none;
+}
+.api-card .cx { left: 24%; right: 24%; top: 50%; height: 1px; }
+.api-card .cy { top: 24%; bottom: 24%; left: 50%; width: 1px; }
+.api-card.convert { border-color: var(--cm-cyan); }
+.api-card.convert b { color: var(--cm-cyan); }
+.api-card.convert .cx, .api-card.convert .cy { background: var(--cm-cyan); }
+
+.cm-api-readout {
+    display: flex; flex-wrap: wrap; gap: 4px 22px;
+    padding: 9px 12px;
+    border-top: 1px solid var(--cm-rule);
+    font-size: 10.5px;
+}
+.cm-api-readout span { display: inline-flex; align-items: baseline; gap: 7px; }
+.cm-api-readout span.wide { flex-basis: 100%; display: block; }
+.cm-api-readout i {
+    font-style: normal; letter-spacing: 0.07em; text-transform: uppercase;
+    font-size: 9px; color: var(--color-text-tertiary);
+}
+.cm-api-readout b { font-weight: 500; }
+.cm-api-readout b.sig { color: var(--cm-coral); }
+.cm-api-readout .matrix { margin: 4px 0 0; }
+
+/* ---- v5: responsive -------------------------------------------------------- */
+
+@media (max-width: 900px) {
+    .cm-metrics { grid-template-columns: repeat(2, 1fr); }
+    .cm-metric { padding: 16px 14px; }
+    .cm-metric:nth-child(odd) { border-left: 0; padding-left: 0; }
+    .cm-metric b { font-size: 20px; }
+
+    .cm-feature,
+    .cm-react-intro,
+    .cm-api-cluster { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+    /* Stacked, the reading order is always text first, evidence second. */
+    .cm-feature[data-flip='true'] .cm-feature-text { order: 0; }
+    .cm-feature[data-flip='true'] .cm-feature-visual { order: 0; }
+    .cm-api-cluster[data-flip='true'] .cm-api-ref { order: 0; }
+    .cm-api-cluster[data-flip='true'] .cm-api-side { order: 0; }
+
+    .cm-sect { padding: 30px 0 12px; }
+    .cm-sect-head h2 { font-size: 19px; }
+    .cm-hero-stage { height: 300px; }
 }
 
 /* ---- v4: code boxes -------------------------------------------------------- */
