@@ -164,15 +164,32 @@ export default class GestureRecognizer {
             return;
         }
 
-        this._pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        // Browsers align pointermove dispatch to the display refresh and stash the
+        // raw input samples in getCoalescedEvents(). Rotation is accumulated
+        // incrementally with each step normalized into (-180, 180], so it has to see
+        // every sample: fed only the dispatched events, a two-finger span turning
+        // more than 180 degrees between two dispatches wraps the wrong way and the
+        // element spins backwards. At 120Hz that needs an impossible twist — but
+        // after a dropped frame or a paused tab it needs an entirely ordinary one.
+        // (Untrusted events return an empty list, so tests exercise the same path
+        // via the fallback.)
+        const samples = typeof event.getCoalescedEvents === 'function'
+            ? event.getCoalescedEvents()
+            : [];
 
-        const pointers = [...this._pointers.values()];
+        if (samples.length === 0) {
+            samples.push(event);
+        }
 
-        // Accumulate rotation incrementally so it survives passing +/-180 degrees.
-        if (pointers.length >= 2) {
-            const { angle } = spanOf(pointers);
-            this._rotationAccum += normalizeAngle(angle - this._lastAngle);
-            this._lastAngle = angle;
+        for (let i = 0; i < samples.length; i++) {
+            const sample = samples[i];
+            this._pointers.set(event.pointerId, { x: sample.clientX, y: sample.clientY });
+
+            if (this._pointers.size >= 2) {
+                const { angle } = spanOf([...this._pointers.values()]);
+                this._rotationAccum += normalizeAngle(angle - this._lastAngle);
+                this._lastAngle = angle;
+            }
         }
 
         this._onMove(this._measure(event));

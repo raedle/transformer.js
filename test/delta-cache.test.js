@@ -93,4 +93,36 @@ describe('delta conversion cache', () => {
         expect(after.x).toBeCloseTo(before.x, 6);
         expect(after.y).toBeCloseTo(before.y, 6);
     });
+
+
+    // The cache used to be validated by a rolling float hash (key = key*33 + version).
+    // Beyond eight levels the key exceeds 2^53 and a leaf-side version bump falls
+    // below one ulp — so at K=12 this exact scenario served a stale inverse: the
+    // delta stayed 100 after a scale change that should have doubled it.
+    it('invalidates at depth 12, where the old float hash lost precision', () => {
+        let parent = document.body;
+        const nodes = [];
+        for (let i = 0; i < 12; i++) {
+            const node = document.createElement('div');
+            node.style.cssText = 'position:absolute;width:20px;height:20px;';
+            parent.appendChild(node);
+            nodes.push(node);
+            parent = node;
+        }
+        const transformers = nodes.map((n) => new Transformer(n));
+        const leaf = transformers[transformers.length - 1];
+
+        try {
+            expect(leaf.fromGlobalToLocalDelta(new DOMPoint(100, 0)).x).toBeCloseTo(100, 3);
+
+            leaf._scaleTransform.set(0.5, 0.5);
+            leaf.reapplyTransforms(false);
+            leaf.refreshTransforms(leaf.elementMatrix);
+
+            expect(leaf.fromGlobalToLocalDelta(new DOMPoint(100, 0)).x).toBeCloseTo(200, 3);
+        } finally {
+            transformers.reverse().forEach((t) => t.destroy());
+            nodes[0].remove();
+        }
+    });
 });

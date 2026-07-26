@@ -266,6 +266,45 @@ describe('GestureRecognizer', () => {
         recognizer.destroy();
     });
 
+    // Rotation is accumulated per sample with each step normalized into (-180, 180].
+    // Fed only dispatched events, a span turning more than 180 degrees between two
+    // dispatches wraps the wrong way: +200 reads as -160 and the element spins
+    // backwards. Real input after a dropped frame produces exactly this; the raw
+    // samples arrive via getCoalescedEvents, which synthetic events let us shadow.
+    it('accumulates rotation through coalesced samples across a >180-degree jump', () => {
+        const node = el(null);
+        const { events, recognizer } = record(node);
+
+        pointer('pointerdown', { id: 1, x: 0, y: 0, target: node });
+        pointer('pointerdown', { id: 2, x: 100, y: 0, target: node });
+
+        // One dispatched move, carrying the intermediate samples of a +200-degree
+        // swing. Without them the shortcut through -160 wins.
+        const steps = [50, 100, 150, 200];
+        const samples = steps.map((deg) => {
+            const a = (deg * Math.PI) / 180;
+            return new PointerEvent('pointermove', {
+                pointerId: 2,
+                clientX: Math.cos(a) * 100,
+                clientY: Math.sin(a) * 100
+            });
+        });
+        const move = new PointerEvent('pointermove', {
+            pointerId: 2,
+            clientX: samples[samples.length - 1].clientX,
+            clientY: samples[samples.length - 1].clientY,
+            bubbles: true,
+            cancelable: true
+        });
+        Object.defineProperty(move, 'getCoalescedEvents', { value: () => samples });
+        node.dispatchEvent(move);
+
+        const last = events.move[events.move.length - 1];
+        expect(last.rotation).toBeCloseTo(200, 2);
+
+        recognizer.destroy();
+    });
+
     it('stops listening after destroy', () => {
         const node = el(null);
         const { events, recognizer } = record(node);

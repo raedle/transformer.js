@@ -15,6 +15,56 @@ import {
 // Both use it strictly within one synchronous loop iteration, never across calls.
 const scratch = new Array(6);
 const layoutScratch = new Array(6);
+
+// getComputedStyle returns a LIVE declaration: property reads always resolve against
+// current style, so one declaration per element can be retained forever. Recreating it
+// on every layout refresh was the bulk of that path's cost.
+const liveStyles = new WeakMap();
+
+function liveStyle(node) {
+    let style = liveStyles.get(node);
+    if (!style) {
+        style = window.getComputedStyle(node);
+        liveStyles.set(node, style);
+    }
+    return style;
+}
+
+/**
+ * Exact cache validation for the conversion caches.
+ *
+ * Compares the version stamps of every transformer in the chain against a stored
+ * array, then stores the current ones. This replaces a rolling float hash
+ * (key = key * 33 + version), which silently broke at depth: beyond eight levels the
+ * key exceeds 2^53 and a leaf-side version bump falls below one ulp — measured as a
+ * delta cache that no longer invalidated at K=12. Array comparison is exact at any
+ * depth, and costs the same single pass the hash did.
+ *
+ * @returns {Boolean} True when the stored versions matched (cache still valid).
+ */
+function validateVersions(store, hierarchy, self, skipOwnRender) {
+    const count = hierarchy.length * 2;
+    let valid = store.versions.length === count;
+
+    for (let i = 0; i < hierarchy.length; i++) {
+        const transformer = hierarchy[i].transformer;
+        const committed = transformer._committedVersion;
+        const render = (skipOwnRender && transformer === self)
+            ? -1
+            : transformer._renderVersion;
+
+        if (valid &&
+            (store.versions[i * 2] !== committed || store.versions[i * 2 + 1] !== render)) {
+            valid = false;
+        }
+
+        store.versions[i * 2] = committed;
+        store.versions[i * 2 + 1] = render;
+    }
+
+    store.versions.length = count;
+    return valid;
+}
 import TranslateTransform from './transforms/translate-transform';
 import RotateTransform from './transforms/rotate-transform';
 import ScaleTransform from './transforms/scale-transform';
@@ -253,7 +303,7 @@ export default class Transformer {
         let fixed = false;
 
         while (node && node !== boundary) {
-            const style = window.getComputedStyle(node);
+            const style = liveStyle(node);
             const position = style.position;
 
             if (position === 'fixed') {
@@ -708,15 +758,57 @@ export default class Transformer {
             throw new Error(`point needs to be of instance DOMPoint`);
         }
 
-        // No outer-rectangle correction: each level now carries its own layout offset,
-        // and the outermost transformer's is measured in client coordinates.
+        const inverse = this.composedGlobalInverse();
+
+        return new DOMPoint(
+            inverse[0] * point.x + inverse[2] * point.y + inverse[4],
+            inverse[1] * point.x + inverse[3] * point.y + inverse[5]
+        );
+    }
+
+    /**
+     * The full local-to-client affine — every transform and layout offset between
+     * this element and the screen — cached against the version stamps of the chain.
+     *
+     * Layout is re-measured on every call (there is no event for "an ancestor's
+     * left changed"), but commitLayout only bumps a version when the measured value
+     * actually differs, so a static scene recomposes nothing. The instruments layer
+     * converts several points per frame; all but the first hit this cache.
+     *
+     * @returns {Array} A six-number affine. Owned by this transformer — do not mutate.
+     *
+     * @memberOf Transformer
+     */
+    composedGlobalAffine() {
         this.refreshLayoutChain();
 
-        const m = translateAffine(point.x, point.y);
+        const hierarchy = this.walkHierarchy().transformers;
+        const store = this._globalStore ||
+            (this._globalStore = { versions: [], affine: null, inverse: null });
 
-        this.toLocalSpace(m);
+        // Own render version INCLUDED here: absolute conversions compose this
+        // element's render transform, unlike the delta path.
+        const valid = validateVersions(store, hierarchy, this, false);
 
-        return new DOMPoint(m[4], m[5]);
+        if (!store.affine || !valid) {
+            store.affine = identityAffine(store.affine || new Array(6));
+            this.toGlobalSpace(store.affine, null, hierarchy);
+            store.inverse = null;
+        }
+
+        return store.affine;
+    }
+
+    /** The inverse of {@see composedGlobalAffine}, cached alongside it. */
+    composedGlobalInverse() {
+        const affine = this.composedGlobalAffine();
+        const store = this._globalStore;
+
+        if (!store.inverse) {
+            store.inverse = inverseAffine(affine, new Array(6));
+        }
+
+        return store.inverse;
     }
 
     /**
@@ -733,13 +825,12 @@ export default class Transformer {
             throw new Error(`point needs to be of instance DOMPoint`);
         }
 
-        this.refreshLayoutChain();
+        const affine = this.composedGlobalAffine();
 
-        const m = translateAffine(point.x, point.y);
-
-        this.toGlobalSpace(m);
-
-        return new DOMPoint(m[4], m[5]);
+        return new DOMPoint(
+            affine[0] * point.x + affine[2] * point.y + affine[4],
+            affine[1] * point.x + affine[3] * point.y + affine[5]
+        );
     }
 
     /**
@@ -776,26 +867,21 @@ export default class Transformer {
         // So: transform the origin and the delta point through the same matrix and take
         // the difference. That cancels every translation, whatever its source, and the
         // single pass keeps the composition order right.
-        const hierarchy = this.getTransformHierarchy();
+        // walkHierarchy's buffer, iterated immediately — getTransformHierarchy would
+        // copy it defensively, and this path runs every frame of every gesture.
+        const hierarchy = this.walkHierarchy().transformers;
 
-        // Cache key over everything this conversion depends on. Deliberately excludes
-        // THIS element's render version: the composite below skips its own render
-        // transform, so a gesture on this element cannot invalidate its own cache —
-        // which is exactly the case that repeats every frame.
-        let key = hierarchy.length;
-        for (let i = 0; i < hierarchy.length; i++) {
-            const entry = hierarchy[i];
-            key = key * 33 + entry.transformer._committedVersion;
-            if (entry.transformer !== this) {
-                key = key * 33 + entry.transformer._renderVersion;
-            }
-        }
+        // Validated against the exact version stamps of every transformer in the
+        // chain. Deliberately excludes THIS element's render version: the composite
+        // below skips its own render transform, so a gesture on this element cannot
+        // invalidate its own cache — which is exactly the case that repeats every
+        // frame.
+        const store = this._deltaStore || (this._deltaStore = { versions: [], affine: null });
+        const valid = validateVersions(store, hierarchy, this, true);
+        let m = store.affine;
 
-        let m = this._deltaCache;
-
-        if (!m || this._deltaCacheKey !== key) {
-            m = this._deltaCache = identityAffine(m || new Array(6));
-            this._deltaCacheKey = key;
+        if (!m || !valid) {
+            m = store.affine = identityAffine(m || new Array(6));
 
             hierarchy.forEach(({
               transformer,
@@ -952,6 +1038,8 @@ export default class Transformer {
         delete this._rotateTransform;
         delete this._translateTransform;
         delete this._transforms;
+        delete this._deltaStore;
+        delete this._globalStore;
         delete this._pendingUpdate;
         delete this.callback;
         delete this.element;
