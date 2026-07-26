@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
+import { ammonite, moth, node as node2, quartz } from './art.js';
 
 import ownSource from './Specimens.jsx?raw';
 
 const CARDS = [
-    { t: 'fern', s: 'pteridophyta', x: -210, y: -90, r: -7 },
-    { t: 'quartz', s: 'trigonal', x: 20, y: -140, r: 5 },
-    { t: 'moth', s: 'lepidoptera', x: 180, y: -40, r: 11 },
-    { t: 'shell', s: 'gastropoda', x: -150, y: 90, r: 4 },
-    { t: 'seed', s: 'angiosperm', x: 70, y: 110, r: -9 },
-    { t: 'feather', s: 'remige', x: 250, y: 120, r: 14 }
+    { t: 'moth', s: 'lepidoptera', draw: moth, box: '-60 -40 120 90', x: -250, y: -110, r: -7 },
+    { t: 'ammonite', s: 'cephalopoda', draw: ammonite, box: '-70 -70 140 140', x: 30, y: -160, r: 5 },
+    { t: 'quartz', s: 'trigonal', draw: quartz, box: '-40 -46 80 92', x: 250, y: -60, r: 11 },
+    { t: 'moth', s: 'noctuidae', draw: moth, box: '-60 -40 120 90', x: -180, y: 110, r: 4 },
+    { t: 'ammonite', s: 'ammonoidea', draw: ammonite, box: '-70 -70 140 140', x: 100, y: 140, r: -9 },
+    { t: 'quartz', s: 'prismatic', draw: quartz, box: '-40 -46 80 92', x: 320, y: 150, r: 14 }
 ];
 
 /**
@@ -38,8 +39,14 @@ export function Specimens({ demo }) {
             const node = el('div', 'specimen');
             node.style.transform =
                 `translate(${c.x}px, ${c.y}px) rotate(${c.r}deg)`;
-            node.innerHTML =
+            const figure = node2('svg', {
+                class: 'art-figure', viewBox: c.box, width: '124', height: '86'
+            }, [c.draw()]);
+            const caption = el('div', 'specimen-caption');
+            caption.innerHTML =
                 `<b>${c.t}</b><span>${c.s}</span><i>no. ${String(i + 1).padStart(3, '0')}</i>`;
+            node.appendChild(figure);
+            node.appendChild(caption);
             tray.appendChild(node);
             return { node, meta: c };
         });

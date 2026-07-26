@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, el } from './scene.js';
+import { node as art } from './art.js';
 
 import ownSource from './Orrery.jsx?raw';
 
 const DEPTHS = [4, 12, 32];
+
+// Named for the first few rings so the assembly reads as a mechanism rather than
+// a stack of circles. Beyond these it is simply "ring n".
+const BODIES = ['sol', 'mercury', 'venus', 'terra', 'luna', 'mars', 'phobos', 'ceres'];
 
 /**
  * 05 · Orrery — hierarchy depth.
@@ -29,13 +34,29 @@ export function Orrery({ demo }) {
 
         const rings = [];
         let parent = root;
+
+        // The hub: everything orbits this.
+        root.appendChild(art('svg', {
+            class: 'orrery-hub', viewBox: '-20 -20 40 40', width: '40', height: '40'
+        }, [
+            art('circle', { class: 'sol', cx: 0, cy: 0, r: 9 }),
+            art('circle', { class: 'corona', cx: 0, cy: 0, r: 15 })
+        ]));
+
         for (let i = 0; i < depth; i++) {
             const ring = el('div', 'ring');
             const size = 92 - (i * 78 / depth);
             ring.style.width = ring.style.height = `${size}%`;
             ring.style.transform = `rotate(${(i * 360 / depth) % 360}deg)`;
+
+            const arm = el('div', 'arm');
             const bead = el('div', 'bead');
-            ring.appendChild(bead);
+            const tag = el('span', 'body-tag');
+            tag.textContent = BODIES[i + 1] || `ring ${i + 1}`;
+            arm.appendChild(bead);
+            arm.appendChild(tag);
+            ring.appendChild(arm);
+
             parent.appendChild(ring);
             rings.push(ring);
             parent = ring;

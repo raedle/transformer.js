@@ -3,18 +3,20 @@ import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
 
 import { boot } from './scene.js';
+import { gear, mainspring, node as art } from './art.js';
 
 import ownSource from './Schematic.jsx?raw';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const NODES = [
-    { id: 'A', x: 18, y: 20, label: 'intake' },
-    { id: 'B', x: 58, y: 16, label: 'pump' },
-    { id: 'C', x: 40, y: 50, label: 'manifold' },
-    { id: 'D', x: 74, y: 58, label: 'valve' },
-    { id: 'E', x: 22, y: 74, label: 'return' }
+// An exploded watch movement, in user units inside a 100x100 viewBox.
+const PARTS = [
+    { id: 'BAR', x: 27, y: 30, label: 'mainspring barrel', kind: 'barrel', r: 15 },
+    { id: 'CEN', x: 55, y: 26, label: 'centre wheel', kind: 'gear', r: 11, teeth: 24 },
+    { id: 'THR', x: 72, y: 44, label: 'third wheel', kind: 'gear', r: 8, teeth: 18 },
+    { id: 'ESC', x: 58, y: 62, label: 'escape wheel', kind: 'gear', r: 6.5, teeth: 15 },
+    { id: 'BAL', x: 32, y: 68, label: 'balance', kind: 'balance', r: 12 }
 ];
-const EDGES = [['A', 'C'], ['B', 'C'], ['C', 'D'], ['C', 'E'], ['D', 'B']];
+const EDGES = [['BAR', 'CEN'], ['CEN', 'THR'], ['THR', 'ESC'], ['ESC', 'BAL']];
 
 /**
  * 03 · Schematic — SVG and viewBox.
@@ -45,8 +47,9 @@ export function Schematic({ demo }) {
         root.appendChild(wires);
 
         const byId = {};
-        NODES.forEach((n) => { byId[n.id] = n; });
+        PARTS.forEach((n) => { byId[n.id] = n; });
 
+        // Leader lines between meshing parts, as an exploded plate would carry.
         EDGES.forEach(([from, to]) => {
             const line = document.createElementNS(SVG_NS, 'line');
             line.setAttribute('x1', byId[from].x); line.setAttribute('y1', byId[from].y);
@@ -54,22 +57,35 @@ export function Schematic({ demo }) {
             wires.appendChild(line);
         });
 
-        const groups = NODES.map((n) => {
+        const groups = PARTS.map((n) => {
             const g = document.createElementNS(SVG_NS, 'g');
-            g.setAttribute('class', 'node');
+            g.setAttribute('class', 'part');
             g.setAttribute('transform', `translate(${n.x},${n.y})`);
 
-            const box = document.createElementNS(SVG_NS, 'rect');
-            box.setAttribute('x', -9); box.setAttribute('y', -5.5);
-            box.setAttribute('width', 18); box.setAttribute('height', 11);
-            box.setAttribute('rx', 1);
+            if (n.kind === 'barrel') {
+                g.appendChild(mainspring(0, 0, n.r));
+            } else if (n.kind === 'balance') {
+                g.appendChild(art('circle', { class: 'rim', cx: 0, cy: 0, r: n.r }));
+                g.appendChild(art('circle', { class: 'rim', cx: 0, cy: 0, r: n.r * 0.62 }));
+                for (let i = 0; i < 4; i++) {
+                    const a = (i / 4) * Math.PI * 2 + 0.4;
+                    g.appendChild(art('line', {
+                        class: 'spoke',
+                        x1: Math.cos(a) * n.r * 0.1, y1: Math.sin(a) * n.r * 0.1,
+                        x2: Math.cos(a) * n.r, y2: Math.sin(a) * n.r
+                    }));
+                }
+                g.appendChild(art('circle', { class: 'jewel', cx: 0, cy: 0, r: 1.6 }));
+            } else {
+                g.appendChild(gear(0, 0, n.r, n.teeth));
+            }
 
-            const text = document.createElementNS(SVG_NS, 'text');
-            text.setAttribute('text-anchor', 'middle');
-            text.setAttribute('dy', '1.2');
-            text.textContent = n.label;
+            const tag = document.createElementNS(SVG_NS, 'text');
+            tag.setAttribute('text-anchor', 'middle');
+            tag.setAttribute('y', n.r + 6);
+            tag.textContent = n.label;
+            g.appendChild(tag);
 
-            g.appendChild(box); g.appendChild(text);
             root.appendChild(g);
             return { node: g, meta: n };
         });
@@ -85,7 +101,7 @@ export function Schematic({ demo }) {
         }, () => disposed);
 
         const onDown = (event) => {
-            const g = event.target.closest('g.node');
+            const g = event.target.closest('g.part');
             setSelected(g ? groups.find((x) => x.node === g) || null : null);
         };
         stage.addEventListener('pointerdown', onDown, true);
@@ -123,8 +139,8 @@ export function Schematic({ demo }) {
                         <h4>Drawing</h4>
                         <Readout rows={[
                             ['viewBox', '0 0 100 100'],
-                            ['nodes', NODES.length],
-                            ['edges', EDGES.length],
+                            ['parts', PARTS.length],
+                            ['meshes', EDGES.length],
                             ['selection', selected ? selected.meta.label : 'root']
                         ]} />
                     </section>

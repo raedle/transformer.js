@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../../src/index.js';
 import { Band, DemoShell, MatrixPlate, Readout, useGestureCost, useTicker } from '../chrome.jsx';
 import { boot, centreWorld, el } from './scene.js';
+import { fernPlate, node } from './art.js';
 
 import ownSource from './Plate.jsx?raw';
 
@@ -29,8 +30,15 @@ export function Plate({ demo }) {
         const stage = stageRef.current;
         const world = el('div', 'plate-world');
 
-        // Concentric rings an order of magnitude apart: whatever the zoom, something is
-        // legible. This is the subject that makes deep zoom self-evidently working.
+        // The subject is an engraved fern frond. It is drawn rather than photographed
+        // so it stays exactly as sharp at 1e6 magnification as at 1x, which is the
+        // property this demo exists to show.
+        const plate = node('svg', {
+            class: 'art-plate', viewBox: '-260 -240 520 480', width: '520', height: '480'
+        }, [fernPlate()]);
+        world.appendChild(plate);
+
+        // Magnification reference rings, an order of magnitude apart.
         for (let decade = -6; decade <= 6; decade++) {
             const size = Math.pow(10, decade) * 40;
             const ring = el('div', 'plate-ring');

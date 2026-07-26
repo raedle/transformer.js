@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Transformer from '../src/transformer.js';
+import { mountInstruments } from './demos/instruments.js';
 
 /**
  * Shared chrome. Every page in the collection is assembled from these, which is what
@@ -223,8 +224,32 @@ export function SourceDialog({ files, onClose }) {
  * The frame every demo shares: full-height stage on the left, fixed-width inspector
  * rail on the right, documentation band underneath, compact footer.
  */
-export function DemoShell({ demo, stageRef, rail, docs, source }) {
+export function DemoShell({ demo, stageRef, rail, docs, source, resolveTarget }) {
     const [showSource, setShowSource] = useState(false);
+
+    // Every demo gets the instrument layer: the crosshair reads live coordinates in
+    // the local space of whatever is under it, and grabbing something draws its own
+    // axes on it. Mounted here rather than per demo so the collection behaves alike.
+    const resolveRef = useRef(resolveTarget);
+    resolveRef.current = resolveTarget;
+
+    useEffect(() => {
+        const stage = stageRef.current;
+        if (!stage) return undefined;
+
+        const instruments = mountInstruments(stage, (event) => {
+            if (resolveRef.current) return resolveRef.current(event);
+            // Default: the nearest ancestor of the pointer that carries a transformer.
+            let element = event.target;
+            while (element && element !== stage) {
+                if (element.transformer) return element.transformer;
+                element = element.parentElement || element.parentNode;
+            }
+            return null;
+        });
+
+        return () => instruments.destroy();
+    }, [stageRef]);
 
     return (
         <>

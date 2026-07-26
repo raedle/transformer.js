@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { interactive, matrix as matrixUtils } from '../src/index.js';
 import Transformer from '../src/transformer.js';
 import { Band, DEMOS, Footer, Readout, useGestureCost, useTicker } from './chrome.jsx';
-import { boot, el, spiral } from './demos/scene.js';
+import { boot, el } from './demos/scene.js';
+import { contourMap, node } from './demos/art.js';
+import { mountInstruments } from './demos/instruments.js';
 
 const API = [
     ['interactive(element, options)', 'Promise<Transformer>',
@@ -46,17 +48,24 @@ function Hero() {
     useEffect(() => {
         const stage = stageRef.current;
         const world = el('div', 'atlas-world');
-        stage.appendChild(world);
 
-        const nodes = [];
-        for (let i = 0; i < 26; i++) {
-            const { x, y } = spiral(i, 74);
-            const node = el('div', i % 9 === 8 ? 'plate keyed' : 'plate');
-            node.style.transform = `translate(${x}px, ${y}px) rotate(${((i * 31) % 21) - 10}deg)`;
-            node.innerHTML = `<b>${String(i).padStart(4, '0')}</b><span>plate</span>`;
-            world.appendChild(node);
-            nodes.push(node);
-        }
+        const sheet = node('svg', {
+            class: 'art-sheet', viewBox: '0 0 1000 620', width: '1000', height: '620'
+        }, [contourMap()]);
+        world.appendChild(sheet);
+
+        const notes = [
+            ['CAPE MERIDIAN', 'basalt sill, 689 m', 232, 150],
+            ['THE NEEDLES', 'stack, 412 m', 640, 470]
+        ].map(([label, note, x, y]) => {
+            const pin = el('div', 'field-note');
+            pin.style.transform = `translate(${x}px, ${y}px)`;
+            pin.innerHTML = `<span class="tick"></span><b>${label}</b><i>${note}</i>`;
+            world.appendChild(pin);
+            return pin;
+        });
+
+        stage.appendChild(world);
 
         let disposed = false;
         boot(async () => {
@@ -64,15 +73,22 @@ function Hero() {
             if (disposed) return;
             worldRef.current = worldTransformer;
             worldTransformer._translateTransform.set(
-                stage.clientWidth / 2, stage.clientHeight / 2
+                stage.clientWidth / 2 - 500, stage.clientHeight / 2 - 300
             );
             worldTransformer.reapplyTransforms();
-            await Promise.all(nodes.map((n) => interactive(n)));
+            await Promise.all(notes.map((n) => interactive(n)));
         }, () => disposed);
+
+        const instruments = mountInstruments(stage, (event) => {
+            const pin = event.target.closest && event.target.closest('.field-note');
+            if (pin && pin.transformer) return pin.transformer;
+            return worldRef.current;
+        });
 
         return () => {
             disposed = true;
-            nodes.forEach((n) => n.transformer && n.transformer.destroy());
+            instruments.destroy();
+            notes.forEach((n) => n.transformer && n.transformer.destroy());
             if (worldRef.current) worldRef.current.destroy();
             world.remove();
         };
@@ -94,19 +110,19 @@ function Hero() {
             <div className="cm-stage" ref={stageRef} style={{ '--accent': 'var(--cm-coral)' }}>
                 <div className="cm-stage-tag">
                     <span className="cm-swatch" />
-                    live · drag the sheet or a single plate
+                    live · drag the sheet, or a note on it
+                </div>
+                <div className="cm-hero-readout">
+                    <Readout rows={[
+                        ['zoom', live.zoom ?? '—'],
+                        ['rotation', live.rotation ?? '—'],
+                        ['gesture', live.cost ?? '—', true]
+                    ]} />
+                </div>
+                <div className="cm-hero-install mono">
+                    <span>npm install transformer.js</span>
                 </div>
             </div>
-            <aside className="cm-hero-rail">
-                <div className="label">Reading</div>
-                <Readout rows={[
-                    ['zoom', live.zoom ?? '—'],
-                    ['rotation', live.rotation ?? '—'],
-                    ['gesture', live.cost ?? '—', true],
-                    ['dependencies', '0'],
-                    ['bundle', '6.0 kB gz']
-                ]} />
-            </aside>
         </div>
     );
 }
@@ -139,7 +155,7 @@ export function Overview() {
                 </section>
             </div>
 
-            <div className="cm-page"><Hero /></div>
+            <Hero />
 
             <div className="cm-page">
                 <Band label="Install" title="Getting started">
@@ -216,6 +232,31 @@ transformer.destroy();   // fully reversible`}</pre>
                                 <span className="t">{d.title}</span>
                                 <span className="d">{d.blurb}</span>
                             </a>
+                        ))}
+                    </div>
+                </Band>
+
+                <Band label="Why" title="Four things that look easy">
+                    <p>
+                        None of this is difficult in isolation. All of it is difficult
+                        together, and each one fails quietly rather than loudly — which is
+                        why it is worth someone else having already made the mistakes.
+                    </p>
+                    <div className="cm-grid-2" style={{ marginTop: 16 }}>
+                        {[
+                            ['Nested rotation',
+                                'Invert the element’s own transform and it works — until it sits inside something rotated. Then it slides away from the pointer at 82px per 120px dragged. See demo 01, which lets you switch the wrong version back on.'],
+                            ['Non-uniform scale with shear',
+                                'Decompose as T·S·R with no shear term and a sheared, non-uniformly scaled element is mangled on every gesture end. The correct order is T·R·S·K, and the shear divisor is scaleX² — using the determinant passes three test cases and is still wrong.'],
+                            ['Pinch pivots',
+                                'One scale conjugated by one centre point means moving that pivot re-pivots everything accumulated so far. A 0.02% wheel notch at a new cursor position moved an element 211px before this was fixed.'],
+                            ['float32 in DOMMatrix',
+                                'Chromium’s translateSelf and scaleSelf round their arguments to float32. Sub-pixel positioning fails above 8.4e6px — well inside a zoomable canvas. Building matrices from components keeps it float64.']
+                        ].map(([title, body]) => (
+                            <div key={title}>
+                                <h3>{title}</h3>
+                                <p>{body}</p>
+                            </div>
                         ))}
                     </div>
                 </Band>
