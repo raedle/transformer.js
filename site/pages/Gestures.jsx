@@ -23,7 +23,6 @@ export function Gestures({ page }) {
     const cost = useGestureCost();
     const [live, setLive] = useState({});
     const [engaged, setEngaged] = useState(false);
-    const [pointers, setPointers] = useState(0);
 
     useEffect(() => {
         const stage = stageRef.current;
@@ -230,7 +229,7 @@ export function Gestures({ page }) {
                     <section>
                         <h4>Reading</h4>
                         <Readout rows={[
-                            ['pointers', pointers || (engaged ? 2 : 0)],
+                            ['contacts', engaged ? 2 : 0],
                             ['scale', live.scale ?? '—'],
                             ['rotation', live.rotation ?? '—'],
                             ['translate', live.x ? `${live.x}, ${live.y}` : '—'],

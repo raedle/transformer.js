@@ -42,6 +42,28 @@ const REACT_API = [
         'Owns a managed TransformScene and shares it through context.']
 ];
 
+/** Fig. 0 — the thesis as a drawing: frames nested in frames, each with its own axes. */
+function MastheadFigure() {
+    return (
+        <svg className="cm-fig0" viewBox="0 0 220 170" aria-hidden>
+            <g className="f outer" transform="translate(96 84) rotate(-8)">
+                <rect x="-86" y="-62" width="172" height="124" rx="3" />
+                <g className="axes"><line x1="-86" y1="-62" x2="-56" y2="-62" /><line x1="-86" y1="-62" x2="-86" y2="-32" /></g>
+                <g className="f mid" transform="translate(14 6) rotate(17) scale(0.82)">
+                    <rect x="-58" y="-40" width="116" height="80" rx="3" />
+                    <g className="axes"><line x1="-58" y1="-40" x2="-32" y2="-40" /><line x1="-58" y1="-40" x2="-58" y2="-14" /></g>
+                    <g className="f inner" transform="translate(10 4) rotate(-26) scale(0.72)">
+                        <rect x="-34" y="-24" width="68" height="48" rx="2" />
+                        <g className="axes"><line x1="-34" y1="-24" x2="-14" y2="-24" /><line x1="-34" y1="-24" x2="-34" y2="-4" /></g>
+                        <circle className="dot" cx="0" cy="0" r="2.6" />
+                    </g>
+                </g>
+            </g>
+            <text className="cap" x="110" y="164" textAnchor="middle">FIG. 0 — NESTED FRAMES, ONE POINTER</text>
+        </svg>
+    );
+}
+
 /** The hero: a live nested scene — the sheet is a Transformer, so is every note. */
 function Hero() {
     const stageRef = useRef(null);
@@ -159,9 +181,10 @@ export function Overview() {
                 <section className="cm-band cm-masthead">
                     <div className="cm-band-head">
                         <div className="label">Calibration Manual</div>
-                        <div>
+                        <div className="cm-masthead-grid">
+                            <div>
                             <h1>
-                                Pan, pinch and rotate anything —
+                                Pan, pinch and rotate <em>anything</em> —
                                 even inside anything else.
                             </h1>
                             <p className="cm-lede">
@@ -174,6 +197,8 @@ export function Overview() {
                                 v{Transformer.version} · MIT · ~8 kB gzipped ·
                                 ESM + UMD + React bindings · Pointer Events · DOMMatrix
                             </div>
+                            </div>
+                            <MastheadFigure />
                         </div>
                     </div>
                 </section>

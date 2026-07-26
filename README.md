@@ -46,7 +46,7 @@ is the module **namespace**, so the class itself is `Transformer.Transformer`:
 </script>
 ```
 
-`hammerize` remains as a deprecated alias of `interactive`.
+`interactive` and `hammerize` remain as deprecated aliases of `interact`.
 
 # Development
 

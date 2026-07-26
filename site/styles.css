@@ -629,3 +629,28 @@ body { font-size: 14.5px; line-height: 1.6; }
 .cm-dir-head h3 { margin: 0; font-size: 13px; }
 .cm-dir-head .rule { flex: 1; }
 .cm-band .cm-index { margin-top: 0; }
+
+/* ---- v3: masthead figure --------------------------------------------------- */
+
+.cm-masthead-grid {
+    display: grid;
+    grid-template-columns: 1fr 232px;
+    gap: var(--cm-gutter);
+    align-items: center;
+}
+.cm-masthead h1 em { font-style: normal; color: var(--cm-coral); }
+.cm-fig0 { width: 100%; overflow: visible; }
+.cm-fig0 .f rect { fill: none; stroke: var(--cm-rule-strong); stroke-width: 1.2; }
+.cm-fig0 .f.inner rect { stroke: var(--cm-coral); }
+.cm-fig0 .axes line { stroke-width: 1.4; }
+.cm-fig0 .axes line:first-child { stroke: var(--cm-coral); }
+.cm-fig0 .axes line:last-child { stroke: var(--cm-cyan); }
+.cm-fig0 .dot { fill: var(--cm-coral); }
+.cm-fig0 .cap {
+    font-family: var(--cm-mono); font-size: 7.5px; letter-spacing: 0.1em;
+    fill: var(--color-text-tertiary);
+}
+@media (max-width: 900px) {
+    .cm-masthead-grid { grid-template-columns: 1fr; }
+    .cm-fig0 { display: none; }
+}
